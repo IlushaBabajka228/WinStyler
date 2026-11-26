@@ -1,0 +1,97 @@
+﻿<Window x:Class="WinStyler.Modules.Docking.DockWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="WinStyler Dock"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        ResizeMode="NoResize"
+        UseLayoutRounding="False">
+    <!-- UseLayoutRounding=False: иконки двигаются с точностью до долей пикселя — анимация не "дрожит" -->
+    <Window.Resources>
+        <ItemsPanelTemplate x:Key="HorizontalPanel">
+            <StackPanel Orientation="Horizontal"/>
+        </ItemsPanelTemplate>
+        <ItemsPanelTemplate x:Key="VerticalPanel">
+            <StackPanel Orientation="Vertical"/>
+        </ItemsPanelTemplate>
+
+        <DataTemplate x:Key="AppTemplate">
+            <!-- Фон #01000000 почти невидим, но ловит мышь -->
+            <Grid Width="{Binding Size}"
+                  Height="{Binding Size}"
+                  Opacity="{Binding Opacity}"
+                  Background="#01000000"
+                  PreviewMouseLeftButtonDown="Item_PreviewMouseLeftButtonDown"
+                  MouseUp="Item_MouseUp"
+                  ContextMenuOpening="Item_ContextMenuOpening">
+                <Grid.ContextMenu>
+                    <ContextMenu/>
+                </Grid.ContextMenu>
+                <Image Source="{Binding Icon}" Opacity="{Binding Fade}" RenderOptions.BitmapScalingMode="HighQuality">
+                    <Image.RenderTransform>
+                        <TranslateTransform X="{Binding BounceX}" Y="{Binding BounceY}"/>
+                    </Image.RenderTransform>
+                </Image>
+                <Ellipse Width="4" Height="4"
+                         Fill="{DynamicResource Glass.Indicator}"
+                         Visibility="{Binding IndicatorVisibility}"
+                         HorizontalAlignment="{DynamicResource IndicatorH}"
+                         VerticalAlignment="{DynamicResource IndicatorV}"
+                         Margin="{DynamicResource IndicatorMargin}"/>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="SeparatorTemplate">
+            <Border Width="{DynamicResource SepW}"
+                    Height="{DynamicResource SepH}"
+                    Margin="{DynamicResource SepMargin}"
+                    Background="{DynamicResource Glass.Separator}"/>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid>
+        <Grid x:Name="DockArea"
+              MouseMove="DockArea_MouseMove"
+              MouseLeave="DockArea_MouseLeave"
+              PreviewMouseLeftButtonUp="DockArea_PreviewMouseLeftButtonUp"
+              LostMouseCapture="DockArea_LostMouseCapture"
+              AllowDrop="True"
+              DragOver="DockArea_DragOver"
+              DragLeave="DockArea_DragLeave"
+              Drop="DockArea_Drop">
+            <Grid.RenderTransform>
+                <TranslateTransform x:Name="DockShift"/>
+            </Grid.RenderTransform>
+
+            <!-- Подложка: оттенок поверх стекла -->
+            <Border x:Name="Plate"
+                    Background="{DynamicResource Glass.DockTint}"
+                    BorderBrush="{DynamicResource Glass.Border}"
+                    BorderThickness="1">
+                <Border.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Настройки Dock…" Click="OpenSettings_Click"/>
+                        <MenuItem Header="Перечитать настройки" Click="Reload_Click"/>
+                        <Separator/>
+                        <MenuItem Header="Выйти из WinStyler" Click="Exit_Click"/>
+                    </ContextMenu>
+                </Border.ContextMenu>
+            </Border>
+
+            <ItemsControl x:Name="Items"/>
+        </Grid>
+
+        <Canvas IsHitTestVisible="False">
+            <Border x:Name="Label" Opacity="0" CornerRadius="7" BorderThickness="1" Padding="10,4"
+                    Background="{DynamicResource Glass.LabelBg}"
+                    BorderBrush="{DynamicResource Glass.Border}">
+                <TextBlock x:Name="LabelText" FontSize="13" FontFamily="{StaticResource UiFont}"
+                           Foreground="{DynamicResource Glass.Text}"/>
+            </Border>
+        </Canvas>
+    </Grid>
+</Window>

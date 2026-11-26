@@ -1,0 +1,192 @@
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using WinStyler.Core.Controls;
+using WinStyler.Core.Platform;
+using WinStyler.Core.Settings;
+using WinStyler.Core.Theming;
+
+namespace WinStyler.SettingsUi;
+
+/// <summary>Окно настроек в стиле "Системных настроек" macOS.</summary>
+public partial class SettingsWindow : Window
+{
+    private sealed record Page(string Id, string Glyph, string Color, string Title, Func<FrameworkElement> Build);
+
+    private readonly List<Page> _pages;
+    private static AppSettings S => SettingsStore.Current;
+    private static void Changed() => SettingsStore.NotifyChanged();
+
+    public SettingsWindow()
+    {
+        InitializeComponent();
+        _pages = new()
+        {
+            new("appearance", "", "#8E8E93", "Оформление", AppearancePage),
+            new("dock", "", "#0A84FF", "Dock", DockPage),
+            new("menubar", "", "#5E5CE6", "Строка меню", MenuBarPage),
+            new("taskbar", "", "#30B0C7", "Панель задач", TaskbarPage),
+            new("explorer", "", "#FF9F0A", "Проводник", ExplorerPage),
+            new("about", "", "#8E8E93", "О программе", AboutPage),
+        };
+        foreach (var p in _pages) Nav.Items.Add(NavItem(p));
+        Nav.SelectedIndex = 0;
+
+        SourceInitialized += (_, _) => ApplyFrame();
+        SettingsStore.Changed += ApplyFrame;
+        Closed += (_, _) => SettingsStore.Changed -= ApplyFrame;
+    }
+
+    private void ApplyFrame()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        Glass.SetDarkFrame(hwnd, ThemeManager.IsDark);
+        Glass.SetRoundCorners(hwnd, true);
+    }
+
+    private static FrameworkElement NavItem(Page p)
+    {
+        var icon = new Border
+        {
+            Width = 22, Height = 22, CornerRadius = new CornerRadius(6),
+            Background = new SolidColorBrush(ThemeManager.Hex(p.Color)),
+            Margin = new Thickness(0, 0, 10, 0),
+            Child = new TextBlock
+            {
+                Text = p.Glyph, FontSize = 12, Foreground = Brushes.White,
+                FontFamily = (FontFamily)Application.Current.FindResource("IconFont"),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        var sp = new StackPanel { Orientation = Orientation.Horizontal, Tag = p.Id };
+        sp.Children.Add(icon);
+        sp.Children.Add(new TextBlock { Text = p.Title, VerticalAlignment = VerticalAlignment.Center });
+        return sp;
+    }
+
+    public void Navigate(string id)
+    {
+        int i = _pages.FindIndex(p => p.Id == id);
+        if (i >= 0) Nav.SelectedIndex = i;
+    }
+
+    private void Nav_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (Nav.SelectedIndex < 0) return;
+        var page = _pages[Nav.SelectedIndex].Build();
+        page.Opacity = 0;
+        page.RenderTransform = new TranslateTransform(0, 8);
+        PageHost.Content = page;
+
+        var d = TimeSpan.FromMilliseconds(220);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        page.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, d) { EasingFunction = ease });
+        page.RenderTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8, 0, d) { EasingFunction = ease });
+    }
+
+    // =====================================================================
+    //  Страницы
+    // =====================================================================
+
+    private static FrameworkElement AppearancePage()
+    {
+        var a = S.Appearance;
+        return new SettingsPage("Оформление", Changed)
+            .Card(c => c
+                .Picker("Тема", new[] { ("Как в системе", ThemeMode.Auto), ("Светлая", ThemeMode.Light), ("Тёмная", ThemeMode.Dark) },
+                    () => a.Theme, v => a.Theme = v)
+                .Accent("Акцентный цвет", () => a.Accent, v => a.Accent = v))
+            .Section("Стекло")
+            .Card(c => c
+                .Toggle("Эффект стекла", () => a.Glass, v => a.Glass = v,
+                    "Размытие того, что под Dock, строкой меню и всплывающими панелями — как в macOS")
+                .Slider("Прозрачность", new[] { "Меньше", "Больше" }, () => a.Transparency, v => a.Transparency = v))
+            .Section("Иконки")
+            .Card(c => c
+                .Picker("Стиль иконок", new[] { ("macOS (скруглённые плитки)", IconStyle.MacOS), ("Windows (как есть)", IconStyle.Windows) },
+                    () => a.IconStyle, v => a.IconStyle = v)
+                .Picker("Оттенок иконок", new[] { ("Как тема", IconTone.Auto), ("Светлые", IconTone.Light), ("Тёмные", IconTone.Dark) },
+                    () => a.IconTone, v => a.IconTone = v,
+                    "Тёмные — как в macOS Sequoia: плитки становятся тёмными, а значки — цветными"))
+            .Build();
+    }
+
+    private static FrameworkElement DockPage()
+    {
+        var d = S.Dock;
+        return new SettingsPage("Dock", Changed)
+            .Card(c => c
+                .Sliders(
+                    ("Размер", new[] { "Мелкий", "Крупный" }, () => (d.IconSize - 32) / 48.0, v => d.IconSize = Math.Round(32 + v * 48)),
+                    ("Увеличение", new[] { "Выкл.", "Мелкое", "Крупное" }, () => d.Magnification, v => d.Magnification = v))
+                .Picker("Положение на экране", new[] { ("Слева", DockPosition.Left), ("Снизу", DockPosition.Bottom), ("Справа", DockPosition.Right) },
+                    () => d.Position, v => d.Position = v)
+                .Toggle("Автоматически показывать и скрывать Dock", () => d.AutoHide, v => d.AutoHide = v)
+                .Toggle("Анимировать открытие программ", () => d.AnimateLaunch, v => d.AnimateLaunch = v)
+                .Toggle("Показывать индикаторы открытых программ", () => d.ShowIndicators, v => d.ShowIndicators = v)
+                .Toggle("Показывать открытые незакреплённые программы", () => d.ShowRunningApps, v => d.ShowRunningApps = v))
+            .Section("Значки")
+            .Card(c => c
+                .Toggle("Кнопка «Пуск»", () => d.ShowStartButton, v => d.ShowStartButton = v)
+                .Toggle("Корзина", () => d.ShowTrash, v => d.ShowTrash = v))
+            .Hint("Перетаскивайте иконки, чтобы поменять порядок. Утащите иконку вверх из Dock — она открепится. Бросьте файл или ярлык на Dock — он закрепится. Правый клик по иконке — меню.")
+            .Build();
+    }
+
+    private static FrameworkElement MenuBarPage()
+    {
+        var m = S.MenuBar;
+        return new SettingsPage("Строка меню", Changed)
+            .Card(c => c
+                .Toggle("Показывать строку меню вверху экрана", () => m.Enabled, v => m.Enabled = v)
+                .Toggle("Название активной программы", () => m.ShowAppName, v => m.ShowAppName = v))
+            .Section("Часы")
+            .Card(c => c
+                .Toggle("Показывать часы", () => m.ShowClock, v => m.ShowClock = v)
+                .Toggle("День недели", () => m.ClockShowWeekday, v => m.ClockShowWeekday = v)
+                .Toggle("Дата", () => m.ClockShowDate, v => m.ClockShowDate = v)
+                .Toggle("Секунды", () => m.ClockShowSeconds, v => m.ClockShowSeconds = v))
+            .Section("Значки справа")
+            .Card(c => c
+                .Toggle("Запущенные программы", () => m.ShowAppsPanel, v => m.ShowAppsPanel = v, "Список открытых и фоновых программ с кнопкой «Завершить»")
+                .Toggle("Раскладка клавиатуры", () => m.ShowKeyboardLayout, v => m.ShowKeyboardLayout = v)
+                .Toggle("Bluetooth", () => m.ShowBluetooth, v => m.ShowBluetooth = v)
+                .Toggle("Сеть (Wi-Fi / Ethernet)", () => m.ShowNetwork, v => m.ShowNetwork = v)
+                .Toggle("Звук", () => m.ShowVolume, v => m.ShowVolume = v)
+                .Toggle("Аккумулятор", () => m.ShowBattery, v => m.ShowBattery = v, "Только на ноутбуках"))
+            .Build();
+    }
+
+    private static FrameworkElement TaskbarPage()
+    {
+        var w = S.Windows;
+        return new SettingsPage("Панель задач", Changed)
+            .Card(c => c
+                .Toggle("Заменить панель задач Windows на Dock", () => w.ReplaceTaskbar, v => w.ReplaceTaskbar = v,
+                    "Стандартная панель прячется. При выходе из WinStyler она вернётся как была.")
+                .Toggle("Запускать WinStyler при входе в Windows", AutoStart.IsEnabled, AutoStart.Set))
+            .Build();
+    }
+
+    private static FrameworkElement ExplorerPage() =>
+        new SettingsPage("Проводник", Changed)
+            .Card(c => c.Info("Свой Проводник в стиле Finder", "Скоро"))
+            .Hint("Модуль в разработке: боковая панель, вид «колонки», быстрый просмотр по пробелу.")
+            .Build();
+
+    private static FrameworkElement AboutPage()
+    {
+        var v = Assembly.GetEntryAssembly()?.GetName().Version;
+        return new SettingsPage("О программе", Changed)
+            .Card(c => c
+                .Info("Версия", v == null ? "—" : $"{v.Major}.{v.Minor}.{v.Build}")
+                .Info("Файл настроек", SettingsStore.FilePath)
+                .Button("Папка настроек", "Открыть", () => ShellActions.Open(SettingsStore.Dir))
+                .Button("Выйти из WinStyler", "Выйти", Shell.Exit, "Dock и строка меню закроются, панель задач Windows вернётся"))
+            .Build();
+    }
+}

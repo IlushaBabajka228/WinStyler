@@ -1,0 +1,81 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using WinStyler.Core.Interop;
+
+namespace WinStyler.Core.Theming;
+
+/// <summary>Эффект "стекла" (размытие того, что под окном) и прочие штуки DWM.</summary>
+public static class Glass
+{
+    private const int WCA_ACCENT_POLICY = 19;
+    private const int ACCENT_DISABLED = 0;
+    private const int ACCENT_ENABLE_BLURBEHIND = 3;
+
+    /// <summary>
+    /// Делает обычное (не layered) окно WPF прозрачным для DWM,
+    /// чтобы сквозь него было видно размытие.
+    /// </summary>
+    public static void PrepareTransparent(Window window)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        var source = HwndSource.FromHwnd(hwnd);
+        if (source?.CompositionTarget != null)
+            source.CompositionTarget.BackgroundColor = Colors.Transparent;
+
+        var margins = new NativeMethods.MARGINS { Left = -1, Right = -1, Top = -1, Bottom = -1 };
+        NativeMethods.DwmExtendFrameIntoClientArea(hwnd, ref margins);
+    }
+
+    public static void SetBlur(IntPtr hwnd, bool enabled)
+    {
+        var accent = new NativeMethods.ACCENT_POLICY
+        {
+            AccentState = enabled ? ACCENT_ENABLE_BLURBEHIND : ACCENT_DISABLED,
+        };
+        int size = Marshal.SizeOf(accent);
+        IntPtr ptr = Marshal.AllocHGlobal(size);
+        try
+        {
+            Marshal.StructureToPtr(accent, ptr, false);
+            var data = new NativeMethods.WINDOWCOMPOSITIONATTRIBDATA
+            {
+                Attribute = WCA_ACCENT_POLICY,
+                Data = ptr,
+                SizeOfData = size,
+            };
+            NativeMethods.SetWindowCompositionAttribute(hwnd, ref data);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(ptr);
+        }
+    }
+
+    /// <summary>Скругление углов окна средствами Windows 11.</summary>
+    public static void SetRoundCorners(IntPtr hwnd, bool round)
+    {
+        int value = round ? 2 /* DWMWCP_ROUND */ : 1 /* DWMWCP_DONOTROUND */;
+        NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_WINDOW_CORNER_PREFERENCE, ref value, sizeof(int));
+    }
+
+    public static void SetDarkFrame(IntPtr hwnd, bool dark)
+    {
+        int value = dark ? 1 : 0;
+        NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_USE_IMMERSIVE_DARK_MODE, ref value, sizeof(int));
+    }
+
+    /// <summary>Цвет тонкой рамки окна Windows 11 (null — без рамки).</summary>
+    public static void SetBorderColor(IntPtr hwnd, Color? color)
+    {
+        int value = color is Color c ? c.R | (c.G << 8) | (c.B << 16) : unchecked((int)0xFFFFFFFE);
+        NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_BORDER_COLOR, ref value, sizeof(int));
+    }
+
+    /// <summary>Системная подложка Windows 11: 2 = Mica, 3 = Acrylic.</summary>
+    public static void SetBackdrop(IntPtr hwnd, int type)
+    {
+        NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_SYSTEMBACKDROP_TYPE, ref type, sizeof(int));
+    }
+}
