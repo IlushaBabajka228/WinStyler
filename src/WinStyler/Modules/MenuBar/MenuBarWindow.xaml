@@ -12,6 +12,7 @@
         FontFamily="{StaticResource UiFont}"
         FontSize="13.5"
         Foreground="{DynamicResource Glass.Text}"
+        TextOptions.TextFormattingMode="Display"
         UseLayoutRounding="True">
     <Border x:Name="Bar"
             Background="{DynamicResource Glass.BarTint}"
@@ -57,9 +58,12 @@
                     </Grid>
                 </Button>
 
-                <Button x:Name="LayoutButton" Style="{StaticResource MenuBarItem}" Click="Layout_Click" ToolTip="Раскладка клавиатуры (клик — переключить)">
-                    <Border CornerRadius="3.5" BorderThickness="1.2" BorderBrush="{DynamicResource Glass.Text}" Padding="3,0,3,1" MinWidth="24">
-                        <TextBlock x:Name="LayoutText" FontSize="10.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                <Button x:Name="LayoutButton" Style="{StaticResource MenuBarItem}" Padding="7,0" ToolTip="Раскладка клавиатуры (клик — переключить)">
+                    <Border Width="24" Height="17" CornerRadius="4.5" Background="{DynamicResource Glass.Text}">
+                        <TextBlock x:Name="LayoutText" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="10.5" FontWeight="Bold"
+                                   Foreground="{DynamicResource Glass.TextInverse}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,1"
+                                   TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Grayscale"/>
                     </Border>
                 </Button>
 
@@ -89,8 +93,9 @@
                     </StackPanel>
                 </Button>
 
-                <Button x:Name="ClockButton" Style="{StaticResource MenuBarItem}" Click="Clock_Click">
-                    <TextBlock x:Name="ClockText"/>
+                <Button x:Name="ClockButton" Style="{StaticResource MenuBarItem}">
+                    <!-- Цифры одинаковой ширины: при смене минут строка меню не "прыгает" -->
+                    <TextBlock x:Name="ClockText" Typography.NumeralAlignment="Tabular" TextAlignment="Right"/>
                 </Button>
             </StackPanel>
         </DockPanel>

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using WinStyler.Core.Interop;
 
@@ -95,19 +96,55 @@ public static class PowerActions
 /// <summary>Раскладка клавиатуры активного окна.</summary>
 public static class KeyboardLayout
 {
-    public static string Current()
+    /// <summary>Окно, в котором сейчас фокус ввода (внутри активной программы).</summary>
+    private static IntPtr FocusTarget(IntPtr window, out uint threadId)
     {
-        var fg = NativeMethods.GetForegroundWindow();
-        uint tid = NativeMethods.GetWindowThreadProcessId(fg, out _);
-        long hkl = NativeMethods.GetKeyboardLayout(tid).ToInt64();
-        int lang = (int)(hkl & 0xFFFF);
+        threadId = NativeMethods.GetWindowThreadProcessId(window, out _);
+        var info = new NativeMethods.GUITHREADINFO { cbSize = Marshal.SizeOf<NativeMethods.GUITHREADINFO>() };
+        if (threadId != 0 && NativeMethods.GetGUIThreadInfo(threadId, ref info) && info.hwndFocus != IntPtr.Zero)
+            return info.hwndFocus;
+        return window;
+    }
+
+    private static IntPtr CurrentHkl(IntPtr window)
+    {
+        FocusTarget(window, out uint tid);
+        return NativeMethods.GetKeyboardLayout(tid);
+    }
+
+    public static string NameOf(IntPtr hkl)
+    {
+        int lang = (int)(hkl.ToInt64() & 0xFFFF);
         try { return new CultureInfo(lang).TwoLetterISOLanguageName.ToUpperInvariant(); }
         catch { return "??"; }
     }
 
-    /// <summary>Переключить на следующую раскладку (как Alt+Shift) в окне.</summary>
-    public static void Next(IntPtr window) =>
-        NativeMethods.PostMessage(window, NativeMethods.WM_INPUTLANGCHANGEREQUEST, IntPtr.Zero, new IntPtr(1) /* HKL_NEXT */);
+    /// <summary>Раскладка в окне (по умолчанию — в активном).</summary>
+    public static string Current(IntPtr window = default) =>
+        NameOf(CurrentHkl(window == IntPtr.Zero ? NativeMethods.GetForegroundWindow() : window));
+
+    /// <summary>
+    /// Переключить окно на следующую раскладку из списка Windows.
+    /// Запрос отправляется в элемент с фокусом ввода — так он срабатывает и в браузерах, и в терминале.
+    /// Возвращает название новой раскладки.
+    /// </summary>
+    public static string Next(IntPtr window)
+    {
+        int count = NativeMethods.GetKeyboardLayoutList(0, null);
+        var list = new IntPtr[Math.Max(count, 1)];
+        count = NativeMethods.GetKeyboardLayoutList(list.Length, list);
+        if (count <= 1 || window == IntPtr.Zero) return Current(window);
+
+        var current = CurrentHkl(window);
+        int idx = Array.IndexOf(list, current);
+        var next = list[(idx + 1) % count];
+
+        var target = FocusTarget(window, out _);
+        NativeMethods.PostMessage(target, NativeMethods.WM_INPUTLANGCHANGEREQUEST, IntPtr.Zero, next);
+        if (target != window)
+            NativeMethods.PostMessage(window, NativeMethods.WM_INPUTLANGCHANGEREQUEST, IntPtr.Zero, next);
+        return NameOf(next);
+    }
 }
 
 /// <summary>Автозапуск вместе с Windows.</summary>

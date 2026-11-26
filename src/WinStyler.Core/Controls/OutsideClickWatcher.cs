@@ -18,6 +18,7 @@ public sealed class OutsideClickWatcher : IDisposable
     private readonly Action _onOutside;
     private readonly DispatcherTimer _timer;
     private readonly bool[] _down = new bool[Buttons.Length];
+    private readonly bool[] _pressedOutside = new bool[Buttons.Length];
     private readonly IntPtr _foregroundAtStart;
 
     public OutsideClickWatcher(Window window, Action onOutside)
@@ -44,11 +45,16 @@ public sealed class OutsideClickWatcher : IDisposable
         {
             bool now = IsDown(Buttons[i]);
             bool pressed = now && !_down[i];
+            bool released = !now && _down[i];
             _down[i] = now;
-            if (!pressed) continue;
 
-            if (NativeMethods.GetCursorPos(out var p) && NativeMethods.GetWindowRect(hwnd, out var r) &&
-                (p.X < r.Left || p.X >= r.Right || p.Y < r.Top || p.Y >= r.Bottom))
+            if (pressed)
+                _pressedOutside[i] = NativeMethods.GetCursorPos(out var p) && NativeMethods.GetWindowRect(hwnd, out var r) &&
+                                     (p.X < r.Left || p.X >= r.Right || p.Y < r.Top || p.Y >= r.Bottom);
+
+            // Закрываемся, когда кнопку ОТПУСТИЛИ: само нажатие уже дошло туда, куда кликнули
+            // (значок в строке меню, иконка в Dock) — клик не теряется.
+            if (released && _pressedOutside[i])
             {
                 Fire();
                 return;

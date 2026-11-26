@@ -26,11 +26,14 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Grid>
+                        <Grid Width="12" Height="12">
                             <Ellipse Fill="{TemplateBinding Background}" Stroke="#26000000" StrokeThickness="0.5"/>
-                            <Path x:Name="Glyph" Data="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" Stroke="#99000000" StrokeThickness="1.2"
-                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                  HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"/>
+                            <!-- Глиф рисуется в той же сетке 12×12 — строго по центру кружка -->
+                            <Path x:Name="Glyph" Width="12" Height="12" Stretch="None"
+                                  HorizontalAlignment="Left" VerticalAlignment="Top"
+                                  Data="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"
+                                  Stroke="#8C000000" StrokeThickness="1.25"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0"/>
                         </Grid>
                         <ControlTemplate.Triggers>
                             <DataTrigger Binding="{Binding IsMouseOver, ElementName=Lights}" Value="True">
@@ -58,11 +61,11 @@
                 <StackPanel x:Name="Lights" DockPanel.Dock="Top" Orientation="Horizontal" Margin="20,20,0,0"
                             Background="Transparent" WindowChrome.IsHitTestVisibleInChrome="True" HorizontalAlignment="Left">
                     <Button Style="{StaticResource TrafficLight}" Background="#FF5F57" Click="Close_Click" ToolTip="Закрыть"
-                            Content="M0,0 L5,5 M5,0 L0,5"/>
+                            Content="M3.75,3.75 L8.25,8.25 M8.25,3.75 L3.75,8.25"/>
                     <Button Style="{StaticResource TrafficLight}" Background="#FEBC2E" Click="Minimize_Click" ToolTip="Свернуть"
-                            Content="M0,0 L6,0"/>
+                            Content="M3.25,6 L8.75,6"/>
                     <Button Style="{StaticResource TrafficLight}" Background="#28C840" Click="Maximize_Click" ToolTip="Развернуть"
-                            Content="M0,3 L6,3 M3,0 L3,6"/>
+                            Content="M3.25,6 L8.75,6 M6,3.25 L6,8.75"/>
                 </StackPanel>
 
                 <ListBox x:Name="Nav" Margin="10,22,10,10" Background="Transparent" BorderThickness="0"

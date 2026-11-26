@@ -88,6 +88,7 @@ public static class ThemeManager
         Set(r, "Glass.Outline", d ? "#73000000" : "#1F000000");
         SetBrush(r, "Glass.Shine", Shine(d ? 0.26 : 0.75, d ? 0.07 : 0.25));
         Set(r, "Glass.LabelBorder", d ? "#26FFFFFF" : "#14000000");
+        Set(r, "Glass.TextInverse", d ? "#1C1C1E" : "#F5F5F7");
 
         // ----- Окно настроек: полупрозрачная боковая панель поверх системного акрила -----
         Set(r, "Theme.SidebarGlass", WithAlpha(d ? Color.FromRgb(0x1C, 0x1C, 0x1F) : Color.FromRgb(0xEC, 0xEC, 0xF0), a.Glass ? 0.55 : 1.0));

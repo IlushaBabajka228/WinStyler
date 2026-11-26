@@ -43,12 +43,49 @@ public partial class MenuBarWindow : Window
 
         _clockTimer.Tick += (_, _) => UpdateClock();
         _statusTimer.Tick += (_, _) => UpdateStatus();
-        _foreground.Changed += _ => UpdateAppName();
+        _foreground.Changed += _ => { UpdateAppName(); UpdateKeyboardLayout(); };
+
+        // Меню и панели открываются по НАЖАТИЮ (как в macOS), а не по отпусканию.
+        // Так клик по соседнему значку сразу переключает панель, а не просто закрывает старую.
+        Wire(LogoButton, Logo_Click, switchOnHover: true);
+        Wire(AppNameButton, AppName_Click, switchOnHover: true);
+        Wire(AppsButton, Apps_Click);
+        Wire(LayoutButton, Layout_Click);
+        Wire(BluetoothButton, Bluetooth_Click);
+        Wire(NetworkButton, Network_Click);
+        Wire(VolumeButton, Volume_Click);
+        Wire(BatteryButton, Battery_Click);
+        Wire(ClockButton, Clock_Click);
 
         SourceInitialized += OnSourceInitialized;
         WindowWatcher.FullscreenChanged += UpdateVisibility;
         SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(Position);
         Closed += (_, _) => Cleanup();
+    }
+
+    private DateTime _hoverOpenedAt;
+    private readonly Dictionary<Button, RoutedEventHandler> _wired = new();
+
+    private void Wire(Button button, RoutedEventHandler handler, bool switchOnHover = false)
+    {
+        _wired[button] = handler;
+        button.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            e.Handled = true;
+            // Меню только что открылось наведением (или переключением) — этот же клик его не закрывает.
+            if (_flyoutAnchor == button && (DateTime.Now - _hoverOpenedAt).TotalMilliseconds < 700) return;
+            handler(button, e);
+        };
+        // Когда меню слева уже открыто, наведение на соседнее переключает на него (как в macOS).
+        if (switchOnHover)
+            button.MouseEnter += (_, e) =>
+            {
+                if (_flyout is MacMenu && _flyoutAnchor != null && _flyoutAnchor != button)
+                {
+                    handler(button, e);
+                    _hoverOpenedAt = DateTime.Now;
+                }
+            };
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -65,6 +102,12 @@ public partial class MenuBarWindow : Window
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        // Клик по строке меню никогда не забирает фокус (и не закрывает открытые панели раньше времени).
+        if (msg == 0x0021 /* WM_MOUSEACTIVATE */)
+        {
+            handled = true;
+            return new IntPtr(3 /* MA_NOACTIVATE */);
+        }
         if (_appBar.IsCallback(msg) && wParam.ToInt32() == AppBar.ABN_POSCHANGED) _appBar.Reposition();
         return IntPtr.Zero;
     }
@@ -167,7 +210,7 @@ public partial class MenuBarWindow : Window
         _clockTimer.Interval = TimeSpan.FromMilliseconds(1000 - now.Millisecond + 5);
         _clockTimer.Start();
 
-        if (M.ShowKeyboardLayout) LayoutText.Text = KeyboardLayout.Current();
+        UpdateKeyboardLayout();
     }
 
     private void UpdateAppName()
@@ -210,7 +253,7 @@ public partial class MenuBarWindow : Window
             BatteryFill.Opacity = b.Charging ? 0.35 : 1;
         }
 
-        if (M.ShowKeyboardLayout) LayoutText.Text = KeyboardLayout.Current();
+        UpdateKeyboardLayout();
     }
 
 
@@ -222,6 +265,28 @@ public partial class MenuBarWindow : Window
     /// Открыть/закрыть панель или меню у кнопки. Повторный клик по той же кнопке закрывает,
     /// клик по соседней — переключает (как в macOS).
     /// </summary>
+    /// <summary>
+    /// Панель закрылась из-за нажатия мыши. Если нажали по другому значку строки меню —
+    /// открываем его панель сразу (само нажатие Windows "съедает" при смене активного окна).
+    /// </summary>
+    private void OpenUnderCursor(Button closedAnchor)
+    {
+        if (_flyout != null || !NativeMethods.GetCursorPos(out var cp)) return;
+        Point p;
+        try { p = PointFromScreen(new Point(cp.X, cp.Y)); }
+        catch { return; }
+        if (p.X < 0 || p.Y < 0 || p.X > ActualWidth || p.Y > ActualHeight) return;
+
+        for (var d = InputHitTest(p) as DependencyObject; d != null; d = VisualTreeHelper.GetParent(d))
+        {
+            if (d is not Button b || !_wired.TryGetValue(b, out var handler)) continue;
+            if (b == closedAnchor) return; // клик по тому же значку — просто закрыть
+            handler(b, new RoutedEventArgs());
+            _hoverOpenedAt = DateTime.Now;
+            return;
+        }
+    }
+
     private void TogglePopup(Button anchor, Func<Window> create, Action<Window> show)
     {
         if (_flyout != null)
@@ -242,6 +307,9 @@ public partial class MenuBarWindow : Window
         anchor.Tag = "open";
         popup.Closed += (_, _) =>
         {
+            bool pressed = (NativeMethods.GetAsyncKeyState(0x01) & 0x8000) != 0;
+            if (pressed && _flyout == popup)
+                Dispatcher.BeginInvoke(() => OpenUnderCursor(anchor), DispatcherPriority.Input);
             anchor.Tag = null;
             _lastClosedAnchor = anchor;
             _lastClosedAt = DateTime.Now;
@@ -283,11 +351,29 @@ public partial class MenuBarWindow : Window
     private void Apps_Click(object sender, RoutedEventArgs e) => ToggleFlyout(AppsButton, () => new AppsFlyout());
     private void Battery_Click(object sender, RoutedEventArgs e) => ShellActions.Open("ms-settings:batterysaver");
 
+    private DateTime _layoutPinnedUntil;
+
+    /// <summary>Окно, раскладку которого показываем и переключаем: последнее активное "чужое" окно.</summary>
+    private IntPtr LayoutTarget()
+    {
+        var h = _foreground.Current;
+        return h != IntPtr.Zero ? h : NativeMethods.GetForegroundWindow();
+    }
+
+    private void UpdateKeyboardLayout()
+    {
+        if (!M.ShowKeyboardLayout || DateTime.Now < _layoutPinnedUntil) return;
+        var name = KeyboardLayout.Current(LayoutTarget());
+        if (LayoutText.Text != name) LayoutText.Text = name;
+    }
+
     private void Layout_Click(object sender, RoutedEventArgs e)
     {
-        if (_foreground.Current != IntPtr.Zero) KeyboardLayout.Next(_foreground.Current);
-        Dispatcher.BeginInvoke(UpdateStatus, DispatcherPriority.Background);
-        _ = Task.Delay(150).ContinueWith(_ => Dispatcher.BeginInvoke(UpdateStatus));
+        // Сразу показываем новую раскладку и не даём таймеру "откатить" надпись,
+        // пока программа применяет переключение.
+        LayoutText.Text = KeyboardLayout.Next(LayoutTarget());
+        _layoutPinnedUntil = DateTime.Now.AddMilliseconds(900);
+        _ = Task.Delay(950).ContinueWith(_ => Dispatcher.BeginInvoke(UpdateKeyboardLayout));
     }
 
     // =====================================================================

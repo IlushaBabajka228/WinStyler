@@ -45,7 +45,7 @@ public static class Shell
         _taskbarGuard.Tick += (_, _) =>
         {
             var w = SettingsStore.Current.Windows;
-            if (w.ReplaceTaskbar && w.TaskbarHiddenByUs) TaskbarService.EnsureHidden();
+            TaskbarService.Guard(w.ReplaceTaskbar && w.TaskbarHiddenByUs);
         };
         _taskbarGuard.Start();
     }

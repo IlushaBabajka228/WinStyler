@@ -55,6 +55,50 @@ public static class TaskbarService
                 NativeMethods.ShowWindow(h, NativeMethods.SW_HIDE);
     }
 
+    // ---------- Мгновенная "охрана" ----------
+
+    private const uint EVENT_OBJECT_SHOW = 0x8002;
+    private const uint EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
+    private static readonly NativeMethods.WinEventDelegate GuardProc = OnTrayEvent; // держим ссылку от GC
+    private static IntPtr _guardHook;
+    private static uint _explorerPid;
+
+    /// <summary>
+    /// Следим за окнами панели задач: как только Windows пытается её показать
+    /// (курсор у нижнего края, клавиша Win), сразу прячем — без мигания.
+    /// Вызывать периодически: если Проводник перезапустился, подписка обновится.
+    /// </summary>
+    public static void Guard(bool enabled)
+    {
+        var tray = NativeMethods.FindWindow("Shell_TrayWnd", null);
+        uint pid = 0;
+        if (tray != IntPtr.Zero) NativeMethods.GetWindowThreadProcessId(tray, out pid);
+
+        if (!enabled || pid != _explorerPid)
+        {
+            if (_guardHook != IntPtr.Zero) NativeMethods.UnhookWinEvent(_guardHook);
+            _guardHook = IntPtr.Zero;
+            _explorerPid = 0;
+        }
+        if (enabled && _guardHook == IntPtr.Zero && pid != 0)
+        {
+            _guardHook = NativeMethods.SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_LOCATIONCHANGE, IntPtr.Zero,
+                GuardProc, pid, 0, 0 /* WINEVENT_OUTOFCONTEXT */);
+            _explorerPid = pid;
+        }
+        if (enabled) EnsureHidden();
+    }
+
+    private static void OnTrayEvent(IntPtr hook, uint evt, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
+    {
+        if (idObject != 0 || hwnd == IntPtr.Zero) return;
+        if (!(W.ReplaceTaskbar && W.TaskbarHiddenByUs)) return;
+        if (evt != EVENT_OBJECT_SHOW && evt != EVENT_OBJECT_LOCATIONCHANGE) return;
+        string cls = NativeMethods.GetClass(hwnd);
+        if (cls is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" && NativeMethods.IsWindowVisible(hwnd))
+            NativeMethods.ShowWindow(hwnd, NativeMethods.SW_HIDE);
+    }
+
     // ---------- Управление по настройкам ----------
 
     private static WindowsSettings W => SettingsStore.Current.Windows;
@@ -83,6 +127,7 @@ public static class TaskbarService
     public static void Restore()
     {
         if (!W.TaskbarHiddenByUs) return;
+        Guard(false);
         SetAutoHide(W.OriginalTaskbarAutoHide);
         SetVisible(true);
         W.TaskbarHiddenByUs = false;

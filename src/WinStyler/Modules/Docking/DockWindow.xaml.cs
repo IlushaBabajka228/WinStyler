@@ -108,6 +108,13 @@ public partial class DockWindow : Window
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        // Клик по Dock никогда не забирает фокус — иначе открытое меню закрывается
+        // в момент нажатия, и Windows теряет сам клик.
+        if (msg == 0x0021 /* WM_MOUSEACTIVATE */)
+        {
+            handled = true;
+            return new IntPtr(3 /* MA_NOACTIVATE */);
+        }
         if (_appBar.IsCallback(msg) && wParam.ToInt32() == AppBar.ABN_POSCHANGED) _appBar.Reposition();
         return IntPtr.Zero;
     }
