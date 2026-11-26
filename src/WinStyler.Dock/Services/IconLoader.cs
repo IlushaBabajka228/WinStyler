@@ -1,4 +1,3 @@
-using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using WinStyler.Dock.Interop;
@@ -13,7 +12,7 @@ internal static class IconLoader
 {
     private static readonly Guid IID_IShellItemImageFactory = new("bcc18b79-ba16-442f-80c4-8a59c30c463b");
 
-    public static ImageSource? Load(string path, int size = 256)
+    public static BitmapSource? Load(string path, int size = 256)
     {
         IntPtr hBitmap = IntPtr.Zero;
         try

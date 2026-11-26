@@ -1,8 +1,13 @@
 using System.IO;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace WinStyler.Dock.Models;
+
+public enum DockPosition { Left, Bottom, Right }
+public enum IconStyle { MacOS, Windows }
+public enum DockTheme { Dark, Light }
 
 public sealed class DockEntry
 {
@@ -14,18 +19,38 @@ public sealed class DockEntry
 /// <summary>Настройки дока. Хранятся в %APPDATA%\WinStyler\dock.json</summary>
 public sealed class DockSettings
 {
-    /// <summary>Обычный размер иконки.</summary>
+    /// <summary>Обычный размер иконки, 32..96.</summary>
     public double IconSize { get; set; } = 52;
 
-    /// <summary>Размер иконки прямо под курсором.</summary>
-    public double MaxIconSize { get; set; } = 96;
+    /// <summary>Сила увеличения под курсором, 0 (выкл.) .. 1 (большое).</summary>
+    public double Magnification { get; set; } = 0.6;
 
     /// <summary>На сколько иконок в каждую сторону расходится "волна" увеличения.</summary>
     public double MagnifyRange { get; set; } = 3;
 
+    public DockPosition Position { get; set; } = DockPosition.Bottom;
+    public DockTheme Theme { get; set; } = DockTheme.Dark;
+    public IconStyle IconStyle { get; set; } = IconStyle.MacOS;
+
+    public bool AutoHide { get; set; }
+    public bool AnimateLaunch { get; set; } = true;
+    public bool ShowIndicators { get; set; } = true;
+    public bool ShowRunningApps { get; set; } = true;
+    public bool ShowStartButton { get; set; } = true;
+    public bool ShowTrash { get; set; } = true;
+    public bool ReplaceTaskbar { get; set; }
+
+    /// <summary>Закреплённые приложения в порядке отображения.</summary>
     public List<DockEntry> Items { get; set; } = new();
 
-    private static readonly string Dir = System.IO.Path.Combine(
+    /// <summary>Свои иконки: путь приложения (в нижнем регистре) → путь к картинке.</summary>
+    public Dictionary<string, string> CustomIcons { get; set; } = new();
+
+    // Служебное: чтобы вернуть панель задач как было, даже после аварийного завершения.
+    public bool TaskbarHiddenByUs { get; set; }
+    public bool OriginalTaskbarAutoHide { get; set; }
+
+    public static readonly string Dir = System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WinStyler");
 
     public static string FilePath => System.IO.Path.Combine(Dir, "dock.json");
@@ -33,7 +58,8 @@ public sealed class DockSettings
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, // чтобы кириллица была читаемой
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        Converters = { new JsonStringEnumConverter() },
     };
 
     public static DockSettings Load()
@@ -58,8 +84,15 @@ public sealed class DockSettings
 
     public void Save()
     {
-        Directory.CreateDirectory(Dir);
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOptions));
+        try
+        {
+            Directory.CreateDirectory(Dir);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOptions));
+        }
+        catch
+        {
+            // Не критично: попробуем в следующий раз.
+        }
     }
 }
 

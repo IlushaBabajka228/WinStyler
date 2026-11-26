@@ -7,86 +7,94 @@
         Background="Transparent"
         Topmost="True"
         ShowInTaskbar="False"
+        ShowActivated="False"
         ResizeMode="NoResize"
         UseLayoutRounding="True">
+    <Window.Resources>
+        <ItemsPanelTemplate x:Key="HorizontalPanel">
+            <StackPanel Orientation="Horizontal"/>
+        </ItemsPanelTemplate>
+        <ItemsPanelTemplate x:Key="VerticalPanel">
+            <StackPanel Orientation="Vertical"/>
+        </ItemsPanelTemplate>
+
+        <!-- Иконка приложения -->
+        <DataTemplate x:Key="AppTemplate">
+            <!-- Фон #01000000 почти невидим, но ловит мышь (полностью прозрачные пиксели Windows пропускает насквозь) -->
+            <Grid Width="{Binding Size}"
+                  Height="{Binding Size}"
+                  Opacity="{Binding Opacity}"
+                  Background="#01000000"
+                  PreviewMouseLeftButtonDown="Item_PreviewMouseLeftButtonDown"
+                  MouseUp="Item_MouseUp"
+                  ContextMenuOpening="Item_ContextMenuOpening">
+                <Grid.ContextMenu>
+                    <ContextMenu/>
+                </Grid.ContextMenu>
+                <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality">
+                    <Image.RenderTransform>
+                        <TranslateTransform X="{Binding BounceX}" Y="{Binding BounceY}"/>
+                    </Image.RenderTransform>
+                    <Image.Effect>
+                        <DropShadowEffect BlurRadius="8" ShadowDepth="1.5" Direction="270" Opacity="0.3" Color="Black"/>
+                    </Image.Effect>
+                </Image>
+                <!-- Точка "программа запущена" -->
+                <Ellipse Width="4" Height="4"
+                         Fill="{DynamicResource IndicatorBrush}"
+                         Visibility="{Binding IndicatorVisibility}"
+                         HorizontalAlignment="{DynamicResource IndicatorH}"
+                         VerticalAlignment="{DynamicResource IndicatorV}"
+                         Margin="{DynamicResource IndicatorMargin}"/>
+            </Grid>
+        </DataTemplate>
+
+        <!-- Разделитель перед корзиной -->
+        <DataTemplate x:Key="SeparatorTemplate">
+            <Border Width="{DynamicResource SepW}"
+                    Height="{DynamicResource SepH}"
+                    Margin="{DynamicResource SepMargin}"
+                    Background="{DynamicResource SeparatorBrush}"/>
+        </DataTemplate>
+    </Window.Resources>
+
     <Grid>
-        <!-- Сам док: подложка + иконки. Прижат к низу и по центру. -->
         <Grid x:Name="DockArea"
-              VerticalAlignment="Bottom"
-              HorizontalAlignment="Center"
               MouseMove="DockArea_MouseMove"
               MouseLeave="DockArea_MouseLeave"
+              PreviewMouseLeftButtonUp="DockArea_PreviewMouseLeftButtonUp"
+              LostMouseCapture="DockArea_LostMouseCapture"
               AllowDrop="True"
+              DragOver="DockArea_DragOver"
+              DragLeave="DockArea_DragLeave"
               Drop="DockArea_Drop">
+            <Grid.RenderTransform>
+                <TranslateTransform x:Name="DockShift"/>
+            </Grid.RenderTransform>
 
-            <!-- Полупрозрачная подложка со скруглёнными углами -->
-            <Border x:Name="Plate"
-                    VerticalAlignment="Bottom"
-                    CornerRadius="20"
-                    Background="#B81C1C20"
-                    BorderBrush="#45FFFFFF"
-                    BorderThickness="1">
+            <!-- Подложка -->
+            <Border x:Name="Plate" BorderThickness="1">
                 <Border.Effect>
-                    <DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.35" Color="Black"/>
+                    <DropShadowEffect BlurRadius="24" ShadowDepth="4" Direction="270" Opacity="0.3" Color="Black"/>
                 </Border.Effect>
                 <Border.ContextMenu>
                     <ContextMenu>
-                        <MenuItem Header="Открыть файл настроек" Click="OpenSettings_Click"/>
-                        <MenuItem Header="Перезагрузить док" Click="Reload_Click"/>
+                        <MenuItem Header="Настройки Dock…" Click="OpenSettings_Click"/>
+                        <MenuItem Header="Перезагрузить Dock" Click="Reload_Click"/>
                         <Separator/>
-                        <MenuItem Header="Закрыть док" Click="Exit_Click"/>
+                        <MenuItem Header="Закрыть Dock" Click="Exit_Click"/>
                     </ContextMenu>
                 </Border.ContextMenu>
             </Border>
 
             <!-- Иконки -->
-            <ItemsControl x:Name="Items" VerticalAlignment="Bottom">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <StackPanel Orientation="Horizontal"/>
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <!-- Фон #01000000 почти невидим, но ловит мышь (полностью прозрачные пиксели Windows пропускает насквозь) -->
-                        <Grid Width="{Binding Size}"
-                              Height="{Binding Size}"
-                              Margin="3,0"
-                              VerticalAlignment="Bottom"
-                              Background="#01000000"
-                              MouseLeftButtonUp="Item_Click">
-                            <Grid.ContextMenu>
-                                <ContextMenu>
-                                    <MenuItem Header="Открыть" Click="ItemOpen_Click"/>
-                                    <MenuItem Header="Показать в проводнике" Click="ItemReveal_Click"/>
-                                    <Separator/>
-                                    <MenuItem Header="Убрать из дока" Click="ItemUnpin_Click"/>
-                                </ContextMenu>
-                            </Grid.ContextMenu>
-                            <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality">
-                                <Image.RenderTransform>
-                                    <TranslateTransform Y="{Binding BounceOffset}"/>
-                                </Image.RenderTransform>
-                            </Image>
-                        </Grid>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <ItemsControl x:Name="Items"/>
         </Grid>
 
-        <!-- Подпись над иконкой при наведении -->
+        <!-- Подпись при наведении -->
         <Canvas IsHitTestVisible="False">
-            <Border x:Name="Label"
-                    Opacity="0"
-                    CornerRadius="7"
-                    Background="#E61C1C20"
-                    BorderBrush="#45FFFFFF"
-                    BorderThickness="1"
-                    Padding="10,4">
-                <TextBlock x:Name="LabelText"
-                           Foreground="White"
-                           FontSize="13"
-                           FontFamily="Segoe UI Variable Text, Segoe UI"/>
+            <Border x:Name="Label" Opacity="0" CornerRadius="7" BorderThickness="1" Padding="10,4">
+                <TextBlock x:Name="LabelText" FontSize="13" FontFamily="{StaticResource UiFont}"/>
             </Border>
         </Canvas>
     </Grid>
