@@ -319,6 +319,23 @@
         <Setter Property="Foreground" Value="{DynamicResource Theme.SubText}"/>
         <Setter Property="Margin" Value="6,6,0,8"/>
     </Style>
+    <!-- Подсказки при наведении: в цвет темы вместо стандартного белого прямоугольника Windows -->
+    <Style TargetType="ToolTip">
+        <Setter Property="Foreground" Value="{DynamicResource Theme.Text}"/>
+        <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="HasDropShadow" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToolTip">
+                    <Border Background="{DynamicResource Theme.CardBg}" BorderBrush="{DynamicResource Theme.CardBorder}"
+                            BorderThickness="1" CornerRadius="6" Padding="8,4" Margin="0,0,0,2">
+                        <ContentPresenter/>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <Style x:Key="Card" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource Theme.CardBg}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource Theme.CardBorder}"/>

@@ -52,6 +52,8 @@ public sealed class DockSettings
     public double MagnifyRange { get; set; } = 3;
     public DockPosition Position { get; set; } = DockPosition.Bottom;
     public bool AutoHide { get; set; }
+    /// <summary>Через сколько секунд после ухода курсора Dock прячется (при автоскрытии).</summary>
+    public double AutoHideDelay { get; set; } = 1.0;
     public bool AnimateLaunch { get; set; } = true;
     public bool ShowIndicators { get; set; } = true;
     public bool ShowRunningApps { get; set; } = true;

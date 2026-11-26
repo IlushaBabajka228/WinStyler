@@ -45,6 +45,8 @@ public partial class DockWindow : Window
 
     private readonly ObservableCollection<DockItem> _items = new();
     private readonly Dictionary<string, DockItem> _cache = new();
+    private readonly Dictionary<string, long> _runningOrder = new();
+    private long _runningCounter;
     private readonly AppBar _appBar = new();
     private readonly GlassBackdropWindow _glass = new();
 
@@ -381,6 +383,9 @@ public partial class DockWindow : Window
 
         if (D.ShowRunningApps)
         {
+            // Как в macOS: незакреплённая программа встаёт в конец и держит своё место,
+            // а не прыгает вслед за порядком окон на экране.
+            var running = new List<(long Order, DockItem Item)>();
             foreach (var g in groups)
             {
                 if (used.Contains(g)) continue;
@@ -388,8 +393,12 @@ public partial class DockWindow : Window
                 var item = GetOrCreate(id, () => new DockItem { Id = id, Name = g.Name, Path = g.LaunchPath, MatchKeys = new HashSet<string>(g.Keys) });
                 item.Windows = g.Windows.ToList();
                 item.Pids = g.Pids.ToList();
-                desired.Add(item);
+                if (!_runningOrder.TryGetValue(id, out var order)) _runningOrder[id] = order = ++_runningCounter;
+                running.Add((order, item));
             }
+            foreach (var r in running.OrderBy(r => r.Order)) desired.Add(r.Item);
+            var alive = running.Select(r => r.Item.Id).ToHashSet();
+            foreach (var gone in _runningOrder.Keys.Where(k => !alive.Contains(k)).ToList()) _runningOrder.Remove(gone);
         }
 
         if (D.ShowTrash)
@@ -562,7 +571,7 @@ public partial class DockWindow : Window
                     // окно ещё не готово
                 }
             }
-            if (needVisible) _visibleUntil = now.AddSeconds(0.5);
+            if (needVisible) _visibleUntil = now.AddSeconds(Math.Clamp(D.AutoHideDelay, 0, 30));
             target = now < _visibleUntil ? 0 : 1;
         }
 

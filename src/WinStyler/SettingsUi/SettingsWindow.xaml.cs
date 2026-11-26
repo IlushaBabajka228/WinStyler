@@ -136,6 +136,10 @@ public partial class SettingsWindow : Window
                 .Picker("Положение на экране", new[] { ("Слева", DockPosition.Left), ("Снизу", DockPosition.Bottom), ("Справа", DockPosition.Right) },
                     () => d.Position, v => d.Position = v)
                 .Toggle("Автоматически показывать и скрывать Dock", () => d.AutoHide, v => d.AutoHide = v)
+                .Picker("Задержка перед скрытием",
+                    new[] { ("Сразу", 0.0), ("0,5 секунды", 0.5), ("1 секунда", 1.0), ("1,5 секунды", 1.5), ("2 секунды", 2.0), ("3 секунды", 3.0), ("5 секунд", 5.0) },
+                    () => d.AutoHideDelay, v => d.AutoHideDelay = v,
+                    "Сколько Dock ждёт после того, как курсор ушёл, прежде чем спрятаться")
                 .Toggle("Анимировать открытие программ", () => d.AnimateLaunch, v => d.AnimateLaunch = v)
                 .Toggle("Показывать индикаторы открытых программ", () => d.ShowIndicators, v => d.ShowIndicators = v)
                 .Toggle("Показывать открытые незакреплённые программы", () => d.ShowRunningApps, v => d.ShowRunningApps = v))
