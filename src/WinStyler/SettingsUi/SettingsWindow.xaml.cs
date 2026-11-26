@@ -38,15 +38,25 @@ public partial class SettingsWindow : Window
         SourceInitialized += (_, _) => ApplyFrame();
         SettingsStore.Changed += ApplyFrame;
         Closed += (_, _) => SettingsStore.Changed -= ApplyFrame;
+        // В развёрнутом виде WindowChrome вылезает за край экрана — компенсируем.
+        StateChanged += (_, _) => Root.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
     }
 
     private void ApplyFrame()
     {
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd == IntPtr.Zero) return;
+        Glass.PrepareTransparent(this);
         Glass.SetDarkFrame(hwnd, ThemeManager.IsDark);
         Glass.SetRoundCorners(hwnd, true);
+        // Системное "стекло" Windows 11 (акрил) под боковой панелью.
+        Glass.SetBackdrop(hwnd, S.Appearance.Glass ? 3 : 1);
     }
+
+    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+    private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void Maximize_Click(object sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 
     private static FrameworkElement NavItem(Page p)
     {

@@ -47,6 +47,13 @@ public sealed class DockItem : INotifyPropertyChanged
     private double _fade;
     public double Fade { get => _fade; set => Set(ref _fade, value); }
 
+    /// <summary>Насколько затемнена иконка (нажатие / открыто меню).</summary>
+    private double _pressedOpacity;
+    public double PressedOpacity { get => _pressedOpacity; set => Set(ref _pressedOpacity, value); }
+
+    /// <summary>Целевое затемнение; к нему плавно стремится <see cref="PressedOpacity"/>.</summary>
+    public bool Pressed { get; set; }
+
     private bool _indicator;
     public bool Indicator
     {

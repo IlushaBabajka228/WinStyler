@@ -27,16 +27,20 @@
                   Background="#01000000"
                   PreviewMouseLeftButtonDown="Item_PreviewMouseLeftButtonDown"
                   MouseUp="Item_MouseUp"
-                  ContextMenuOpening="Item_ContextMenuOpening">
-                <Grid.ContextMenu>
-                    <ContextMenu/>
-                </Grid.ContextMenu>
-                <Image Source="{Binding Icon}" Opacity="{Binding Fade}" RenderOptions.BitmapScalingMode="HighQuality">
-                    <Image.RenderTransform>
+                  MouseRightButtonUp="Item_MouseRightButtonUp">
+                <Grid Opacity="{Binding Fade}">
+                    <Grid.RenderTransform>
                         <TranslateTransform X="{Binding BounceX}" Y="{Binding BounceY}"/>
-                    </Image.RenderTransform>
-                </Image>
-                <Ellipse Width="4" Height="4"
+                    </Grid.RenderTransform>
+                    <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <!-- Затемнение при нажатии — как в macOS. Маска по форме самой иконки. -->
+                    <Rectangle Fill="Black" Opacity="{Binding PressedOpacity}" IsHitTestVisible="False">
+                        <Rectangle.OpacityMask>
+                            <ImageBrush ImageSource="{Binding Icon}" Stretch="Uniform"/>
+                        </Rectangle.OpacityMask>
+                    </Rectangle>
+                </Grid>
+                <Ellipse Width="4.5" Height="4.5"
                          Fill="{DynamicResource Glass.Indicator}"
                          Visibility="{Binding IndicatorVisibility}"
                          HorizontalAlignment="{DynamicResource IndicatorH}"
@@ -49,6 +53,7 @@
             <Border Width="{DynamicResource SepW}"
                     Height="{DynamicResource SepH}"
                     Margin="{DynamicResource SepMargin}"
+                    CornerRadius="0.5"
                     Background="{DynamicResource Glass.Separator}"/>
         </DataTemplate>
     </Window.Resources>
@@ -67,29 +72,30 @@
                 <TranslateTransform x:Name="DockShift"/>
             </Grid.RenderTransform>
 
-            <!-- Подложка: оттенок поверх стекла -->
+            <!-- Подложка: оттенок поверх стекла, тёмный контур снаружи и светлый блик внутри -->
             <Border x:Name="Plate"
                     Background="{DynamicResource Glass.DockTint}"
-                    BorderBrush="{DynamicResource Glass.Border}"
-                    BorderThickness="1">
-                <Border.ContextMenu>
-                    <ContextMenu>
-                        <MenuItem Header="Настройки Dock…" Click="OpenSettings_Click"/>
-                        <MenuItem Header="Перечитать настройки" Click="Reload_Click"/>
-                        <Separator/>
-                        <MenuItem Header="Выйти из WinStyler" Click="Exit_Click"/>
-                    </ContextMenu>
-                </Border.ContextMenu>
+                    BorderBrush="{DynamicResource Glass.Outline}"
+                    BorderThickness="1"
+                    MouseRightButtonUp="Plate_MouseRightButtonUp">
+                <Border x:Name="PlateShine"
+                        BorderBrush="{DynamicResource Glass.Shine}"
+                        BorderThickness="1"
+                        IsHitTestVisible="False"/>
             </Border>
 
             <ItemsControl x:Name="Items"/>
         </Grid>
 
         <Canvas IsHitTestVisible="False">
-            <Border x:Name="Label" Opacity="0" CornerRadius="7" BorderThickness="1" Padding="10,4"
+            <Border x:Name="Label" Opacity="0" CornerRadius="7" BorderThickness="1" Padding="11,4,11,5"
                     Background="{DynamicResource Glass.LabelBg}"
-                    BorderBrush="{DynamicResource Glass.Border}">
+                    BorderBrush="{DynamicResource Glass.LabelBorder}">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Opacity="0.35" RenderingBias="Performance"/>
+                </Border.Effect>
                 <TextBlock x:Name="LabelText" FontSize="13" FontFamily="{StaticResource UiFont}"
+                           TextOptions.TextFormattingMode="Display"
                            Foreground="{DynamicResource Glass.Text}"/>
             </Border>
         </Canvas>

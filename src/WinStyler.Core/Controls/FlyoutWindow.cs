@@ -41,15 +41,26 @@ public class FlyoutWindow : Window
         _chrome = new Border
         {
             CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(10),
+            Padding = new Thickness(12, 12, 12, 8),
             Child = _body,
         };
         _chrome.SetResourceReference(Border.BackgroundProperty, "Glass.FlyoutTint");
         base.Content = _chrome;
 
-        Deactivated += (_, _) => Close();
-        KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) Close(); };
+        Closing += (_, _) => _closing = true;
+        Deactivated += (_, _) => SafeClose();
+        KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) SafeClose(); };
         SizeChanged += (_, _) => AlignToAnchor();
+    }
+
+    private bool _closing;
+
+    /// <summary>Закрыть, если ещё не закрывается (повторный Close во время закрытия — исключение в WPF).</summary>
+    public void SafeClose()
+    {
+        if (_closing) return;
+        _closing = true;
+        Close();
     }
 
     public object? Body
@@ -79,6 +90,8 @@ public class FlyoutWindow : Window
         Left = ClampLeft(right - _chrome.DesiredSize.Width);
         Show();
         Activate();
+        var watcher = new OutsideClickWatcher(this, SafeClose);
+        Closed += (_, _) => watcher.Dispose();
 
         // Содержимое плавно появляется и чуть "съезжает" вниз — как в macOS.
         var duration = TimeSpan.FromMilliseconds(180);

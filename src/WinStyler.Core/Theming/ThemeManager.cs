@@ -81,6 +81,18 @@ public static class ThemeManager
         Set(r, "Glass.Border", d ? "#40FFFFFF" : "#80FFFFFF");
         Set(r, "Glass.Indicator", d ? "#E6FFFFFF" : "#B3000000");
         Set(r, "Glass.Control", d ? "#38FFFFFF" : "#1A000000");
+        Set(r, "Glass.MenuTint", WithAlpha(d ? Color.FromRgb(0x28, 0x28, 0x2C) : Color.FromRgb(0xF4, 0xF4, 0xF6),
+            a.Glass ? Math.Min(1, flyoutAlpha + 0.04) : 1.0));
+        Set(r, "Glass.Module", d ? "#1CFFFFFF" : "#B3FFFFFF");
+        // Контур и блик стекла, как у Dock в macOS: тёмная внешняя линия и светлая внутренняя сверху.
+        Set(r, "Glass.Outline", d ? "#73000000" : "#1F000000");
+        SetBrush(r, "Glass.Shine", Shine(d ? 0.26 : 0.75, d ? 0.07 : 0.25));
+        Set(r, "Glass.LabelBorder", d ? "#26FFFFFF" : "#14000000");
+
+        // ----- Окно настроек: полупрозрачная боковая панель поверх системного акрила -----
+        Set(r, "Theme.SidebarGlass", WithAlpha(d ? Color.FromRgb(0x1C, 0x1C, 0x1F) : Color.FromRgb(0xEC, 0xEC, 0xF0), a.Glass ? 0.55 : 1.0));
+        Set(r, "Theme.CardBorder", d ? "#12FFFFFF" : "#0D000000");
+        Set(r, "Theme.TitleBorder", d ? "#0FFFFFFF" : "#0F000000");
 
         if (!_hooked)
         {
@@ -126,6 +138,21 @@ public static class ThemeManager
     public static Color Hex(string s) => (Color)ColorConverter.ConvertFromString(s);
 
     private static Color WithAlpha(Color c, double a) => Color.FromArgb((byte)Math.Round(Math.Clamp(a, 0, 1) * 255), c.R, c.G, c.B);
+
+    private static LinearGradientBrush Shine(double top, double bottom)
+    {
+        var b = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
+        b.GradientStops.Add(new GradientStop(WithAlpha(Colors.White, top), 0));
+        b.GradientStops.Add(new GradientStop(WithAlpha(Colors.White, bottom), 0.45));
+        b.GradientStops.Add(new GradientStop(WithAlpha(Colors.White, bottom * 0.6), 1));
+        return b;
+    }
+
+    private static void SetBrush(ResourceDictionary r, string key, Brush brush)
+    {
+        brush.Freeze();
+        r[key] = brush;
+    }
 
     private static void Set(ResourceDictionary r, string key, string hex) => Set(r, key, Hex(hex));
 

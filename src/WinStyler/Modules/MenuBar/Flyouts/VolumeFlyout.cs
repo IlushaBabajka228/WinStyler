@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using WinStyler.Core.Controls;
 using WinStyler.Core.Platform;
@@ -47,19 +47,27 @@ public sealed class VolumeFlyout : FlyoutWindow
                 onChanged();
             };
 
-            var line = new DockPanel { Margin = new Thickness(2, 0, 6, 4) };
+            var line = new DockPanel { Margin = new Thickness(0, 0, 4, 0) };
             DockPanel.SetDock(muteButton, Dock.Left);
             DockPanel.SetDock(percent, Dock.Right);
             line.Children.Add(muteButton);
             line.Children.Add(percent);
             slider.Margin = new Thickness(8, 0, 0, 0);
             line.Children.Add(slider);
-            root.Children.Add(line);
+
+            var volume = new StackPanel();
+            var caption = Text("Громкость", 12.5, bold: true);
+            caption.Margin = new Thickness(6, 0, 0, 2);
+            volume.Children.Add(caption);
+            volume.Children.Add(line);
+            root.Children.Add(Module(volume));
 
             if (!string.IsNullOrEmpty(state.DeviceName))
             {
-                root.Children.Add(Section("Устройство вывода"));
-                root.Children.Add(Row(Glyph("", 15), state.DeviceName, right: Glyph("", 12)));
+                var device = new StackPanel();
+                device.Children.Add(Section("Устройство вывода"));
+                device.Children.Add(Row(IconCircle("\uE7F5", true, 26), state.DeviceName, right: Glyph("\uE73E", 12)));
+                root.Children.Add(Module(device, new Thickness(4, 0, 4, 4)));
             }
         }
 

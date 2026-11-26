@@ -321,7 +321,9 @@
     </Style>
     <Style x:Key="Card" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource Theme.CardBg}"/>
-        <Setter Property="CornerRadius" Value="12"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Theme.CardBorder}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="10"/>
         <Setter Property="Padding" Value="16,0"/>
         <Setter Property="Margin" Value="0,0,0,18"/>
     </Style>

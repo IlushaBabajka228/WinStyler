@@ -90,8 +90,6 @@ public partial class DockWindow : Window
             if (e.PropertyName == nameof(SystemParameters.WorkArea)) Dispatcher.BeginInvoke(PositionWindow);
         };
 
-        EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.OpenedEvent, new RoutedEventHandler((_, _) => _menuOpen = true));
-        EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.ClosedEvent, new RoutedEventHandler((_, _) => _menuOpen = false));
 
         Closed += (_, _) =>
         {
@@ -191,7 +189,9 @@ public partial class DockWindow : Window
                 break;
         }
 
-        Plate.CornerRadius = new CornerRadius(Math.Round(PlateThickness * 0.3));
+        double radius = Math.Round(PlateThickness * 0.3);
+        Plate.CornerRadius = new CornerRadius(radius);
+        PlateShine.CornerRadius = new CornerRadius(Math.Max(0, radius - 1));
         Plate.Width = double.NaN;
         Plate.Height = double.NaN;
         switch (pos)
@@ -445,6 +445,7 @@ public partial class DockWindow : Window
         if (Visibility != Visibility.Visible) return;
 
         var now = DateTime.Now;
+        bool leftDown = (NativeMethods.GetAsyncKeyState(0x01) & 0x8000) != 0;
         double baseSize = BaseSize, maxSize = MaxSize;
         double range = (baseSize + ItemMargin * 2) * D.MagnifyRange;
 
@@ -488,6 +489,10 @@ public partial class DockWindow : Window
             if (item.Removing && item.Size < 0.5) finished.Add(item);
 
             UpdateBounce(item, now);
+
+            // Затемнение при нажатии: быстро темнеет, плавно светлеет.
+            if (item.Pressed && !_menuOpen && !leftDown) item.Pressed = false;
+            item.PressedOpacity = Spring.Approach(item.PressedOpacity, item.Pressed ? 0.38 : 0, dt, item.Pressed ? 40 : 12);
         }
 
         foreach (var item in finished)
@@ -660,6 +665,7 @@ public partial class DockWindow : Window
         if (!_dragging && _pressItem.IsPinned && (p - _pressPoint).Length > 6)
         {
             _dragging = true;
+            _pressItem.Pressed = false;
             DockArea.CaptureMouse();
         }
         if (_dragging) UpdateDrag(_pressItem, p, e.GetPosition(Items));
@@ -678,6 +684,7 @@ public partial class DockWindow : Window
         {
             _pressItem = item;
             _pressPoint = e.GetPosition(DockArea);
+            item.Pressed = true;
         }
     }
 
@@ -691,6 +698,7 @@ public partial class DockWindow : Window
     {
         var item = _pressItem;
         _pressItem = null;
+        if (item != null) item.Pressed = false;
         if (_dragging)
         {
             FinishDrag(item, removeIfFar: true);
@@ -888,73 +896,106 @@ public partial class DockWindow : Window
     //  Контекстные меню
     // =====================================================================
 
-    private static MenuItem Menu(string header, Action action)
+    /// <summary>Показать меню рядом с элементом Dock (сверху, если Dock внизу; сбоку — если слева/справа).</summary>
+    private void ShowMenu(MacMenu menu, FrameworkElement anchor, DockItem? item = null)
     {
-        var mi = new MenuItem { Header = header };
-        mi.Click += (_, _) => action();
-        return mi;
+        if (menu.IsEmpty) return;
+        _menuOpen = true;
+        if (item != null) item.Pressed = true; // иконка остаётся затемнённой, пока открыто меню
+        menu.Closed += (_, _) =>
+        {
+            _menuOpen = false;
+            if (item != null) item.Pressed = false;
+        };
+        switch (D.Position)
+        {
+            case DockPosition.Left: menu.ShowBeside(anchor, toRight: true, gap: 12); break;
+            case DockPosition.Right: menu.ShowBeside(anchor, toRight: false, gap: 12); break;
+            default: menu.ShowAbove(anchor, gap: 12); break;
+        }
     }
 
-    private void Item_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    private void Plate_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
-        var el = (FrameworkElement)sender;
-        if (el.DataContext is not DockItem item || el.ContextMenu is not ContextMenu menu || item.Kind == DockItemKind.Separator)
-        {
-            e.Handled = true;
-            return;
-        }
+        e.Handled = true;
+        var menu = new MacMenu()
+            .Item("Настройки Dock…", () => Shell.OpenSettings("dock"))
+            .Item(D.AutoHide ? "Выключить автоскрытие" : "Включить автоскрытие", () => { D.AutoHide = !D.AutoHide; SettingsStore.NotifyChanged(); })
+            .Item(D.Magnification > 0.01 ? "Выключить увеличение" : "Включить увеличение", () =>
+            {
+                D.Magnification = D.Magnification > 0.01 ? 0 : 0.5;
+                SettingsStore.NotifyChanged();
+            })
+            .Separator()
+            .Item("Выйти из WinStyler", Shell.Exit);
+        ShowMenu(menu, Plate);
+    }
 
-        menu.Items.Clear();
+    private void Item_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        var el = (FrameworkElement)sender;
+        if (el.DataContext is not DockItem item || item.Kind == DockItemKind.Separator) return;
+
+        var menu = new MacMenu();
         switch (item.Kind)
         {
             case DockItemKind.Start:
-                menu.Items.Add(Menu("Открыть «Пуск»", ShellActions.OpenStartMenu));
-                menu.Items.Add(Menu("Убрать «Пуск» из Dock", () => { D.ShowStartButton = false; SettingsStore.NotifyChanged(); }));
+                menu.Item("Открыть «Пуск»", ShellActions.OpenStartMenu)
+                    .Item("Параметры Windows", () => ShellActions.Open("ms-settings:"))
+                    .Separator()
+                    .Item("Убрать «Пуск» из Dock", () => { D.ShowStartButton = false; SettingsStore.NotifyChanged(); });
                 break;
 
             case DockItemKind.Trash:
-                menu.Items.Add(Menu("Открыть", () => Launch(item)));
-                menu.Items.Add(Menu("Очистить корзину", () => { ShellActions.EmptyRecycleBin(_hwnd); item.Icon = LoadIcon(item); }));
+                menu.Item("Открыть", () => Launch(item))
+                    .Separator()
+                    .Item("Очистить корзину", () => { ShellActions.EmptyRecycleBin(_hwnd); item.Icon = LoadIcon(item); });
                 break;
 
             default:
                 var windows = item.Windows.Where(NativeMethods.IsWindowVisible).ToList();
-                foreach (var w in windows.Take(10))
+                var _lastForeground = NativeMethods.GetForegroundWindow();
+                if (windows.Count > 0)
                 {
-                    var title = NativeMethods.GetText(w);
-                    if (title.Length > 60) title = title[..57] + "…";
-                    menu.Items.Add(Menu(title, () => ShellActions.FocusWindow(w)));
+                    menu.Header(windows.Count == 1 ? "Окно" : $"Окна ({windows.Count})");
+                    foreach (var w in windows.Take(10))
+                    {
+                        var title = NativeMethods.GetText(w);
+                        if (string.IsNullOrWhiteSpace(title)) title = item.Name;
+                        if (title.Length > 60) title = title[..57] + "…";
+                        var hwnd = w;
+                        menu.Item(title, () => ShellActions.FocusWindow(hwnd), check: hwnd == _lastForeground);
+                    }
+                    menu.Separator();
                 }
-                if (windows.Count > 0) menu.Items.Add(new Separator());
 
-                menu.Items.Add(Menu(windows.Count > 0 ? "Новое окно" : "Открыть", () => Launch(item)));
-                menu.Items.Add(item.IsPinned ? Menu("Убрать из Dock", () => Unpin(item)) : Menu("Оставить в Dock", () => Pin(item)));
+                menu.Item(windows.Count > 0 ? "Новое окно" : "Открыть", () => Launch(item));
+                menu.Item(item.IsPinned ? "Убрать из Dock" : "Оставить в Dock", () => { if (item.IsPinned) Unpin(item); else Pin(item); });
 
                 string file = item.Path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)
                     ? AppIdentity.ResolveShortcut(item.Path) ?? item.Path
                     : item.Path;
                 if (File.Exists(file))
-                    menu.Items.Add(Menu("Показать в Проводнике", () => ShellActions.Open("explorer.exe", $"/select,\"{file}\"")));
+                    menu.Item("Показать в Проводнике", () => ShellActions.Open("explorer.exe", $"/select,\"{file}\""));
 
-                menu.Items.Add(new Separator());
-                menu.Items.Add(Menu("Сменить иконку…", () => ChangeIcon(item)));
+                menu.Separator();
+                menu.Item("Сменить иконку…", () => ChangeIcon(item));
                 if (D.CustomIcons.ContainsKey(IconKey(item)))
-                    menu.Items.Add(Menu("Вернуть стандартную иконку", () => ResetIcon(item)));
+                    menu.Item("Вернуть стандартную иконку", () => ResetIcon(item));
 
                 if (windows.Count > 0)
                 {
-                    menu.Items.Add(new Separator());
-                    menu.Items.Add(Menu("Закрыть все окна", () => windows.ForEach(ShellActions.Close)));
+                    menu.Separator();
+                    menu.Item("Скрыть", () => windows.ForEach(ShellActions.Minimize));
+                    menu.Item("Завершить", () => windows.ForEach(ShellActions.Close));
                     if (item.Pids.Count > 0)
-                        menu.Items.Add(Menu("Завершить принудительно", () => ShellActions.Kill(item.Pids)));
+                        menu.Item("Завершить принудительно", () => ShellActions.Kill(item.Pids));
                 }
                 break;
         }
+        ShowMenu(menu, el, item);
     }
-
-    private void OpenSettings_Click(object sender, RoutedEventArgs e) => Shell.OpenSettings("dock");
-    private void Reload_Click(object sender, RoutedEventArgs e) => SettingsStore.ReloadFromDisk();
-    private void Exit_Click(object sender, RoutedEventArgs e) => Shell.Exit();
 
     private static SolidColorBrush Frozen(Color c)
     {

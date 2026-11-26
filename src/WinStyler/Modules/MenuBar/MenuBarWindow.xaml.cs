@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -29,7 +29,7 @@ public partial class MenuBarWindow : Window
     private readonly ForegroundWatcher _foreground = new();
     private IntPtr _hwnd;
 
-    private FlyoutWindow? _flyout;
+    private Window? _flyout;
     private Button? _flyoutAnchor;
     private Button? _lastClosedAnchor;
     private DateTime _lastClosedAt;
@@ -213,11 +213,16 @@ public partial class MenuBarWindow : Window
         if (M.ShowKeyboardLayout) LayoutText.Text = KeyboardLayout.Current();
     }
 
+
     // =====================================================================
-    //  Всплывающие окна
+    //  Всплывающие окна и меню
     // =====================================================================
 
-    private void ToggleFlyout(Button anchor, Func<FlyoutWindow> create)
+    /// <summary>
+    /// Открыть/закрыть панель или меню у кнопки. Повторный клик по той же кнопке закрывает,
+    /// клик по соседней — переключает (как в macOS).
+    /// </summary>
+    private void TogglePopup(Button anchor, Func<Window> create, Action<Window> show)
     {
         if (_flyout != null)
         {
@@ -231,34 +236,44 @@ public partial class MenuBarWindow : Window
             return;
         }
 
-        var flyout = create();
-        _flyout = flyout;
+        var popup = create();
+        _flyout = popup;
         _flyoutAnchor = anchor;
         anchor.Tag = "open";
-        flyout.Closed += (_, _) =>
+        popup.Closed += (_, _) =>
         {
             anchor.Tag = null;
             _lastClosedAnchor = anchor;
             _lastClosedAt = DateTime.Now;
-            if (_flyout == flyout)
+            if (_flyout == popup)
             {
                 _flyout = null;
                 _flyoutAnchor = null;
             }
             UpdateStatus();
         };
-
-        var bottomRight = anchor.TranslatePoint(new Point(anchor.ActualWidth, anchor.ActualHeight), this);
-        double right = Math.Max(bottomRight.X + 4, 330);
-        flyout.ShowAt(Math.Min(right, ActualWidth - 6), BarHeight + 5);
+        show(popup);
     }
+
+    private void ToggleFlyout(Button anchor, Func<FlyoutWindow> create) =>
+        TogglePopup(anchor, create, w =>
+        {
+            var bottomRight = anchor.TranslatePoint(new Point(anchor.ActualWidth, anchor.ActualHeight), this);
+            double right = Math.Max(bottomRight.X + 4, 330);
+            ((FlyoutWindow)w).ShowAt(Math.Min(right, ActualWidth - 6), BarHeight + 5);
+        });
+
+    private void ToggleMenu(Button anchor, Func<MacMenu> create) =>
+        TogglePopup(anchor, create, w => ((MacMenu)w).ShowBelow(anchor, 3));
 
     private void CloseFlyout()
     {
         var f = _flyout;
         _flyout = null;
         _flyoutAnchor = null;
-        f?.Close();
+        if (f is MacMenu m) m.CloseMenu();
+        else if (f is FlyoutWindow fw) fw.SafeClose();
+        else f?.Close();
     }
 
     private void Volume_Click(object sender, RoutedEventArgs e) => ToggleFlyout(VolumeButton, () => new VolumeFlyout(UpdateStatus));
@@ -279,41 +294,19 @@ public partial class MenuBarWindow : Window
     //  Меню слева
     // =====================================================================
 
-    private static MenuItem Item(string header, Action action, string? gesture = null)
-    {
-        var mi = new MenuItem { Header = header, InputGestureText = gesture ?? "" };
-        mi.Click += (_, _) => action();
-        return mi;
-    }
-
-    private void ShowMenu(Button anchor, ContextMenu menu)
-    {
-        CloseFlyout();
-        menu.PlacementTarget = anchor;
-        menu.Placement = PlacementMode.Bottom;
-        menu.VerticalOffset = 2;
-        anchor.Tag = "open";
-        menu.Closed += (_, _) => anchor.Tag = null;
-        menu.IsOpen = true;
-    }
-
-    private void Logo_Click(object sender, RoutedEventArgs e)
-    {
-        var m = new ContextMenu();
-        m.Items.Add(Item("Об этом компьютере", () => ShellActions.Open("ms-settings:about")));
-        m.Items.Add(new Separator());
-        m.Items.Add(Item("Параметры Windows…", () => ShellActions.Open("ms-settings:"), "Win+I"));
-        m.Items.Add(Item("Настройки WinStyler…", () => Shell.OpenSettings()));
-        m.Items.Add(Item("Диспетчер задач", () => ShellActions.Open("taskmgr.exe"), "Ctrl+Shift+Esc"));
-        m.Items.Add(new Separator());
-        m.Items.Add(Item("Режим сна", PowerActions.Sleep));
-        m.Items.Add(Item("Перезагрузить…", () => Confirm("Перезагрузить компьютер?", PowerActions.Restart)));
-        m.Items.Add(Item("Выключить…", () => Confirm("Выключить компьютер?", PowerActions.ShutDown)));
-        m.Items.Add(new Separator());
-        m.Items.Add(Item("Заблокировать экран", PowerActions.Lock, "Win+L"));
-        m.Items.Add(Item("Выйти из системы…", () => Confirm("Выйти из учётной записи? Несохранённые данные будут потеряны.", PowerActions.SignOut)));
-        ShowMenu(LogoButton, m);
-    }
+    private void Logo_Click(object sender, RoutedEventArgs e) => ToggleMenu(LogoButton, () => new MacMenu()
+        .Item("Об этом компьютере", () => ShellActions.Open("ms-settings:about"))
+        .Separator()
+        .Item("Параметры Windows…", () => ShellActions.Open("ms-settings:"), "Win+I")
+        .Item("Настройки WinStyler…", () => Shell.OpenSettings())
+        .Item("Диспетчер задач", () => ShellActions.Open("taskmgr.exe"), "Ctrl+Shift+Esc")
+        .Separator()
+        .Item("Режим сна", PowerActions.Sleep)
+        .Item("Перезагрузить…", () => Confirm("Перезагрузить компьютер?", PowerActions.Restart))
+        .Item("Выключить…", () => Confirm("Выключить компьютер?", PowerActions.ShutDown))
+        .Separator()
+        .Item("Заблокировать экран", PowerActions.Lock, "Win+L")
+        .Item("Выйти из системы…", () => Confirm("Выйти из учётной записи? Несохранённые данные будут потеряны.", PowerActions.SignOut)));
 
     private static void Confirm(string text, Action action)
     {
@@ -321,29 +314,29 @@ public partial class MenuBarWindow : Window
             action();
     }
 
-    private void AppName_Click(object sender, RoutedEventArgs e)
+    private void AppName_Click(object sender, RoutedEventArgs e) => ToggleMenu(AppNameButton, () =>
     {
         var hwnd = _foreground.Current;
         var group = WindowWatcher.Groups.FirstOrDefault(g => g.Windows.Contains(hwnd));
         string name = AppNameText.Text;
 
-        var m = new ContextMenu();
+        var m = new MacMenu();
         if (group == null)
         {
-            m.Items.Add(Item("Открыть Проводник", () => ShellActions.Open("explorer.exe")));
-            m.Items.Add(Item("Настройки WinStyler…", () => Shell.OpenSettings()));
+            m.Item("Открыть Проводник", () => ShellActions.Open("explorer.exe"))
+             .Item("Настройки WinStyler…", () => Shell.OpenSettings());
         }
         else
         {
-            m.Items.Add(Item($"Новое окно «{name}»", () => ShellActions.Open(group.LaunchPath)));
-            m.Items.Add(new Separator());
-            m.Items.Add(Item("Свернуть окно", () => ShellActions.Minimize(hwnd)));
-            m.Items.Add(Item($"Скрыть «{name}»", () => group.Windows.ForEach(ShellActions.Minimize)));
-            m.Items.Add(Item("Закрыть окно", () => ShellActions.Close(hwnd), "Alt+F4"));
-            m.Items.Add(new Separator());
-            m.Items.Add(Item($"Завершить «{name}»", () => group.Windows.ForEach(ShellActions.Close)));
-            m.Items.Add(Item("Завершить принудительно", () => ShellActions.Kill(group.Pids)));
+            m.Item($"Новое окно «{name}»", () => ShellActions.Open(group.LaunchPath))
+             .Separator()
+             .Item("Свернуть окно", () => ShellActions.Minimize(hwnd))
+             .Item($"Скрыть «{name}»", () => group.Windows.ForEach(ShellActions.Minimize))
+             .Item("Закрыть окно", () => ShellActions.Close(hwnd), "Alt+F4")
+             .Separator()
+             .Item($"Завершить «{name}»", () => group.Windows.ForEach(ShellActions.Close))
+             .Item("Завершить принудительно", () => ShellActions.Kill(group.Pids));
         }
-        ShowMenu(AppNameButton, m);
-    }
+        return m;
+    });
 }

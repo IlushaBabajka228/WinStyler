@@ -105,19 +105,18 @@ public sealed class CardBuilder
         };
         button.Click += (_, _) =>
         {
-            var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Bottom };
+            var menu = new MacMenu();
             foreach (var (text, value) in options)
             {
-                var mi = new MenuItem { Header = text, IsChecked = Equals(value, get()) };
-                mi.Click += (_, _) =>
+                var (t, v) = (text, value);
+                menu.Item(t, () =>
                 {
-                    set(value);
-                    button.Content = text;
+                    set(v);
+                    button.Content = t;
                     _changed();
-                };
-                menu.Items.Add(mi);
+                }, check: Equals(v, get()));
             }
-            menu.IsOpen = true;
+            menu.ShowBelow(button, 4, alignRight: true);
         };
         return AddRow(label, hint, button);
     }

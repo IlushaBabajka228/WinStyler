@@ -117,6 +117,22 @@ public static class FlyoutUi
 
     public static Button Link(string text, Action click) => Row(null, text, click: click);
 
+    /// <summary>Скруглённый "модуль" как в Пункте управления macOS.</summary>
+    public static Border Module(UIElement content, Thickness? padding = null)
+    {
+        var b = new Border
+        {
+            CornerRadius = new CornerRadius(12),
+            Padding = padding ?? new Thickness(8, 8, 8, 8),
+            Margin = new Thickness(0, 0, 0, 8),
+            Child = content,
+            BorderThickness = new Thickness(1),
+        };
+        b.SetResourceReference(Border.BackgroundProperty, "Glass.Module");
+        b.SetResourceReference(Border.BorderBrushProperty, "Glass.LabelBorder");
+        return b;
+    }
+
     public static T WithResource<T>(this T element, DependencyProperty property, string key) where T : FrameworkElement
     {
         element.SetResourceReference(property, key);
