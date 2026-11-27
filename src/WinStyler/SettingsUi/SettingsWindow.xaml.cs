@@ -74,7 +74,15 @@ public partial class SettingsWindow : Window
         };
         var sp = new StackPanel { Orientation = Orientation.Horizontal, Tag = p.Id };
         sp.Children.Add(icon);
-        sp.Children.Add(new TextBlock { Text = p.Title, VerticalAlignment = VerticalAlignment.Center });
+        // Пункт лежит в Nav.Items напрямую, поэтому его логический родитель — сам ListBox,
+        // и цвет по наследству шёл бы от него, а не от строки. Берём цвет строки явно:
+        // тогда у выбранного пункта текст белый на акцентном фоне в любой теме.
+        var title = new TextBlock { Text = p.Title, VerticalAlignment = VerticalAlignment.Center };
+        title.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding(nameof(Control.Foreground))
+        {
+            RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(ListBoxItem), 1),
+        });
+        sp.Children.Add(title);
         return sp;
     }
 
@@ -147,7 +155,7 @@ public partial class SettingsWindow : Window
             .Card(c => c
                 .Toggle("Кнопка «Пуск»", () => d.ShowStartButton, v => d.ShowStartButton = v)
                 .Toggle("Корзина", () => d.ShowTrash, v => d.ShowTrash = v))
-            .Hint("Перетаскивайте иконки, чтобы поменять порядок. Утащите иконку вверх из Dock — она открепится. Бросьте файл или ярлык на Dock — он закрепится. Правый клик по иконке — меню.")
+            .Hint("Перетаскивайте иконки, чтобы поменять порядок. Открытая программа, поставленная среди закреплённых, закрепится на этом месте. Утащите иконку вверх из Dock — она открепится. Бросьте файл или ярлык на Dock — он закрепится. Правый клик по иконке — меню.")
             .Build();
     }
 

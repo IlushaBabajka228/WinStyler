@@ -63,6 +63,7 @@ public partial class DockWindow : Window
     private DockItem? _pressItem;
     private Point _pressPoint;
     private bool _dragging;
+    private Vector _grabOffset;
 
     private static readonly Brush HoverZoneBrush = Frozen(Color.FromArgb(1, 0, 0, 0));
 
@@ -505,6 +506,7 @@ public partial class DockWindow : Window
             if (item.Removing && item.Size < 0.5) finished.Add(item);
 
             UpdateBounce(item, now);
+            UpdateDragOffset(item, dt);
 
             // Затемнение при нажатии: быстро темнеет, плавно светлеет.
             if (item.Pressed && !_menuOpen && !leftDown) item.Pressed = false;
@@ -546,6 +548,24 @@ public partial class DockWindow : Window
             case DockPosition.Left: item.BounceX = amount; item.BounceY = 0; break;
             case DockPosition.Right: item.BounceX = -amount; item.BounceY = 0; break;
         }
+    }
+
+    /// <summary>Перетаскиваемая иконка висит под курсором и рисуется поверх соседей; отпущенная — плавно встаёт в своё гнездо.</summary>
+    private void UpdateDragOffset(DockItem item, double dt)
+    {
+        bool held = _dragging && item == _pressItem && _mouse is Point;
+        if (Items.ItemContainerGenerator.ContainerFromItem(item) is UIElement cp)
+            Panel.SetZIndex(cp, held || Math.Abs(item.DragX) + Math.Abs(item.DragY) > 0.5 ? 1 : 0);
+
+        if (held && SlotCenter(item) is Point c)
+        {
+            var m = TranslatePoint(_mouse!.Value, Items);
+            item.DragX = m.X - c.X - _grabOffset.X;
+            item.DragY = m.Y - c.Y - _grabOffset.Y;
+            return;
+        }
+        item.DragX = Spring.Approach(item.DragX, 0, dt, 16);
+        item.DragY = Spring.Approach(item.DragY, 0, dt, 16);
     }
 
     private void UpdateAutoHide(DateTime now, double dt)
@@ -678,10 +698,13 @@ public partial class DockWindow : Window
 
         if (_pressItem == null || e.LeftButton != MouseButtonState.Pressed) return;
         var p = e.GetPosition(DockArea);
-        if (!_dragging && _pressItem.IsPinned && (p - _pressPoint).Length > 6)
+        // Тащить можно любую программу — и закреплённую, и просто открытую. "Пуск" и Корзина стоят на месте.
+        if (!_dragging && _pressItem.Kind == DockItemKind.App && (p - _pressPoint).Length > 6)
         {
             _dragging = true;
             _pressItem.Pressed = false;
+            // Запоминаем, за какое место иконки взялись, — она не "прыгает" центром под курсор.
+            _grabOffset = SlotCenter(_pressItem) is Point c ? e.GetPosition(Items) - c : new Vector();
             DockArea.CaptureMouse();
         }
         if (_dragging) UpdateDrag(_pressItem, p, e.GetPosition(Items));
@@ -729,26 +752,82 @@ public partial class DockWindow : Window
         if (_dragging) FinishDrag(_pressItem, removeIfFar: false);
     }
 
+    /// <summary>Иконки программ в Dock по порядку (без "Пуска", разделителя и Корзины).</summary>
+    private List<DockItem> AppItems() => _items.Where(i => i.Kind == DockItemKind.App && !i.Removing).ToList();
+
+    /// <summary>Центр "гнезда" иконки в координатах Items — без учёта сдвига при перетаскивании.</summary>
+    private Point? SlotCenter(DockItem item)
+    {
+        if (Items.ItemContainerGenerator.ContainerFromItem(item) is not FrameworkElement cp || !cp.IsLoaded) return null;
+        return cp.TranslatePoint(new Point(cp.ActualWidth / 2, cp.ActualHeight / 2), Items);
+    }
+
+    /// <summary>
+    /// Пока иконку тащат, меняем порядок только на экране — соседи расступаются.
+    /// В настройки порядок записывается, когда иконку отпустят (<see cref="CommitOrder"/>).
+    /// </summary>
     private void UpdateDrag(DockItem item, Point pInDock, Point pInItems)
     {
-        var pinned = _items.Where(i => i.IsPinned && !i.Removing).ToList();
+        var apps = AppItems();
+        int oldIndex = apps.IndexOf(item);
+        if (oldIndex < 0) return;
+
         int newIndex = 0;
-        foreach (var other in pinned)
+        foreach (var other in apps)
         {
-            if (other == item) continue;
-            if (ElementAt(_items.IndexOf(other)) is not FrameworkElement el) continue;
-            var c = el.TranslatePoint(new Point(el.ActualWidth / 2, el.ActualHeight / 2), Items);
+            if (other == item || SlotCenter(other) is not Point c) continue;
             if (Axis(c) < Axis(pInItems)) newIndex++;
         }
-        int oldIndex = pinned.IndexOf(item);
-        if (oldIndex >= 0 && newIndex != oldIndex && oldIndex < D.Items.Count)
+        if (newIndex != oldIndex)
+            _items.Move(_items.IndexOf(item), _items.IndexOf(apps[newIndex]));
+
+        // Утащили закреплённую иконку далеко от Dock — отпустите, и она открепится.
+        item.Opacity = item.IsPinned && IsFarFromDock(pInDock) ? 0.35 : 1;
+    }
+
+    /// <summary>Запоминаем порядок, в который пользователь расставил иконки.</summary>
+    private void CommitOrder(DockItem dragged)
+    {
+        var apps = AppItems();
+
+        // Открытую программу поставили среди закреплённых — значит, её хотят держать тут: закрепляем (как в macOS).
+        int at = apps.IndexOf(dragged);
+        if (!dragged.IsPinned && at >= 0 && apps.Skip(at + 1).Any(i => i.IsPinned))
+            PinInPlace(dragged);
+
+        var entries = new List<DockEntry>();
+        foreach (var it in apps.Where(i => i.IsPinned))
         {
-            var entry = D.Items[oldIndex];
-            D.Items.RemoveAt(oldIndex);
-            D.Items.Insert(Math.Min(newIndex, D.Items.Count), entry);
-            SyncItems();
+            var entry = D.Items.FirstOrDefault(e => string.Equals(e.Path, it.Path, StringComparison.OrdinalIgnoreCase))
+                        ?? new DockEntry { Name = it.Name, Path = it.Path, Arguments = it.Arguments };
+            if (!entries.Contains(entry)) entries.Add(entry);
         }
-        item.Opacity = IsFarFromDock(pInDock) ? 0.35 : 1;
+        // Закреплённые, которых сейчас нет на экране (на всякий случай), не теряем.
+        entries.AddRange(D.Items.Where(e => !entries.Contains(e)));
+        D.Items.Clear();
+        D.Items.AddRange(entries);
+
+        // Незакреплённые открытые программы тоже держат новый порядок.
+        foreach (var it in apps.Where(i => !i.IsPinned)) _runningOrder[it.Id] = ++_runningCounter;
+
+        SettingsStore.SaveSoon();
+        SyncItems();
+    }
+
+    /// <summary>
+    /// Превращаем иконку открытой программы в закреплённую, не пересоздавая её —
+    /// иначе она бы "схлопнулась" и выросла заново.
+    /// </summary>
+    private void PinInPlace(DockItem item)
+    {
+        string newId = "pin:" + item.Path.ToLowerInvariant();
+        if (_cache.ContainsKey(newId)) return;
+        _cache.Remove(item.Id);
+        _runningOrder.Remove(item.Id);
+        item.Id = newId;
+        item.IsPinned = true;
+        item.MatchKeys.UnionWith(AppIdentity.KeysFor(item.Path));
+        _cache[newId] = item;
     }
 
     private bool IsFarFromDock(Point p)
@@ -767,10 +846,10 @@ public partial class DockWindow : Window
         _dragging = false;
         if (DockArea.IsMouseCaptured) DockArea.ReleaseMouseCapture();
         if (item == null) return;
-        bool remove = removeIfFar && item.Opacity < 1;
+        bool remove = removeIfFar && item.IsPinned && item.Opacity < 1;
         item.Opacity = 1;
         if (remove) Unpin(item);
-        else SettingsStore.SaveSoon();
+        else CommitOrder(item);
     }
 
     private static DockItem? ItemFromSource(object? source) => (source as FrameworkElement)?.DataContext as DockItem;
@@ -820,6 +899,7 @@ public partial class DockWindow : Window
     {
         if (D.Items.Any(i => string.Equals(i.Path, item.Path, StringComparison.OrdinalIgnoreCase))) return;
         D.Items.Add(new DockEntry { Name = item.Name, Path = item.Path, Arguments = item.Arguments });
+        PinInPlace(item);
         SettingsStore.SaveSoon();
         SyncItems();
     }

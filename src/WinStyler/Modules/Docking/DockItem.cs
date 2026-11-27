@@ -11,12 +11,12 @@ public enum DockItemKind { App, Separator, Trash, Start }
 public sealed class DockItem : INotifyPropertyChanged
 {
     /// <summary>Уникальный id: "pin:путь", "run:ключ", "special:start" и т.п.</summary>
-    public required string Id { get; init; }
+    public required string Id { get; set; }
     public DockItemKind Kind { get; init; } = DockItemKind.App;
     public string Name { get; set; } = "";
     public string Path { get; set; } = "";
     public string? Arguments { get; set; }
-    public bool IsPinned { get; init; }
+    public bool IsPinned { get; set; }
     public HashSet<string> MatchKeys { get; init; } = new();
     public List<IntPtr> Windows { get; set; } = new();
     public List<int> Pids { get; set; } = new();
@@ -38,6 +38,13 @@ public sealed class DockItem : INotifyPropertyChanged
 
     private double _bounceY;
     public double BounceY { get => _bounceY; set => Set(ref _bounceY, value); }
+
+    /// <summary>Сдвиг перетаскиваемой иконки: она едет за курсором и плавно возвращается на место.</summary>
+    private double _dragX;
+    public double DragX { get => _dragX; set => Set(ref _dragX, value); }
+
+    private double _dragY;
+    public double DragY { get => _dragY; set => Set(ref _dragY, value); }
 
     /// <summary>Полупрозрачность при перетаскивании за пределы Dock.</summary>
     private double _opacity = 1;

@@ -28,6 +28,9 @@
                   PreviewMouseLeftButtonDown="Item_PreviewMouseLeftButtonDown"
                   MouseUp="Item_MouseUp"
                   MouseRightButtonUp="Item_MouseRightButtonUp">
+                <Grid.RenderTransform>
+                    <TranslateTransform X="{Binding DragX}" Y="{Binding DragY}"/>
+                </Grid.RenderTransform>
                 <Grid Opacity="{Binding Fade}">
                     <Grid.RenderTransform>
                         <TranslateTransform X="{Binding BounceX}" Y="{Binding BounceY}"/>
