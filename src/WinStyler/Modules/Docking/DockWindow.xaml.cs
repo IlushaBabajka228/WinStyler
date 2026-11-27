@@ -519,6 +519,14 @@ public partial class DockWindow : Window
             _cache.Remove(item.Id);
         }
 
+        // Размеры иконок в этом кадре поменялись — сначала раскладка, потом ставим
+        // перетаскиваемую иконку под курсор. Иначе она отставала бы на кадр и дрожала.
+        if (_dragging && _pressItem != null)
+        {
+            Items.UpdateLayout();
+            UpdateDragOffset(_pressItem, 0);
+        }
+
         UpdateAutoHide(now, dt);
         UpdateLabel(dt);
         UpdateGlass();
@@ -562,10 +570,26 @@ public partial class DockWindow : Window
             var m = TranslatePoint(_mouse!.Value, Items);
             item.DragX = m.X - c.X - _grabOffset.X;
             item.DragY = m.Y - c.Y - _grabOffset.Y;
+            item.DragVelocityX = item.DragVelocityY = 0;
+            item.Settling = true;
             return;
         }
-        item.DragX = Spring.Approach(item.DragX, 0, dt, 16);
-        item.DragY = Spring.Approach(item.DragY, 0, dt, 16);
+        if (item.DragX == 0 && item.DragY == 0 && item.DragVelocityX == 0 && item.DragVelocityY == 0)
+        {
+            item.Settling = false;
+            return;
+        }
+
+        // Соседи разъезжаются ровно, без перелёта; отпущенная иконка встаёт на место с лёгкой упругостью.
+        double stiffness = item.Settling ? 300 : 420;
+        double damping = item.Settling ? 0.78 : 1;
+        double x = item.DragX, y = item.DragY;
+        Spring.Step(ref x, ref item.DragVelocityX, 0, dt, stiffness, damping);
+        Spring.Step(ref y, ref item.DragVelocityY, 0, dt, stiffness, damping);
+        if (Math.Abs(x) < 0.05 && Math.Abs(item.DragVelocityX) < 0.5) { x = 0; item.DragVelocityX = 0; }
+        if (Math.Abs(y) < 0.05 && Math.Abs(item.DragVelocityY) < 0.5) { y = 0; item.DragVelocityY = 0; }
+        item.DragX = x;
+        item.DragY = y;
     }
 
     private void UpdateAutoHide(DateTime now, double dt)
@@ -772,17 +796,49 @@ public partial class DockWindow : Window
         int oldIndex = apps.IndexOf(item);
         if (oldIndex < 0) return;
 
+        // Сравниваем по центру самой иконки (а не по курсору) — тогда место меняется ровно
+        // тогда, когда иконка наполовину заехала на соседа, и ничего не "мигает" туда-сюда.
+        double probe = Axis(pInItems) - (Vertical ? _grabOffset.Y : _grabOffset.X);
         int newIndex = 0;
         foreach (var other in apps)
         {
             if (other == item || SlotCenter(other) is not Point c) continue;
-            if (Axis(c) < Axis(pInItems)) newIndex++;
+            if (Axis(c) < probe) newIndex++;
         }
-        if (newIndex != oldIndex)
-            _items.Move(_items.IndexOf(item), _items.IndexOf(apps[newIndex]));
+        if (newIndex != oldIndex) MoveSmoothly(item, apps, newIndex);
 
         // Утащили закреплённую иконку далеко от Dock — отпустите, и она открепится.
         item.Opacity = item.IsPinned && IsFarFromDock(pInDock) ? 0.35 : 1;
+    }
+
+    /// <summary>
+    /// Переставляем иконку так, чтобы соседи не прыгали, а плавно разъезжались:
+    /// запоминаем, где они были, пересчитываем раскладку и сдвигаем их обратно на разницу —
+    /// дальше пружина в <see cref="UpdateDragOffset"/> довозит их до новых мест.
+    /// </summary>
+    private void MoveSmoothly(DockItem item, List<DockItem> apps, int newIndex)
+    {
+        KeepInPlace(() => _items.Move(_items.IndexOf(item), _items.IndexOf(apps[newIndex])), except: item);
+        // Перетаскиваемая иконка остаётся точно под курсором уже в этом кадре.
+        UpdateDragOffset(item, 0);
+    }
+
+    /// <summary>Меняем порядок иконок так, чтобы на экране они не прыгнули, а потом плавно доехали до новых мест.</summary>
+    private void KeepInPlace(Action change, DockItem? except = null)
+    {
+        var before = new Dictionary<DockItem, Point>();
+        foreach (var a in AppItems())
+            if (a != except && SlotCenter(a) is Point p) before[a] = new Point(p.X + a.DragX, p.Y + a.DragY);
+
+        change();
+        Items.UpdateLayout();
+
+        foreach (var (a, was) in before)
+        {
+            if (SlotCenter(a) is not Point now) continue;
+            a.DragX = was.X - now.X;
+            a.DragY = was.Y - now.Y;
+        }
     }
 
     /// <summary>Запоминаем порядок, в который пользователь расставил иконки.</summary>
@@ -811,7 +867,7 @@ public partial class DockWindow : Window
         foreach (var it in apps.Where(i => !i.IsPinned)) _runningOrder[it.Id] = ++_runningCounter;
 
         SettingsStore.SaveSoon();
-        SyncItems();
+        KeepInPlace(SyncItems);
     }
 
     /// <summary>

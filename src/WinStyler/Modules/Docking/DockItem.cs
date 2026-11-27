@@ -23,6 +23,9 @@ public sealed class DockItem : INotifyPropertyChanged
 
     // ----- Состояние анимации -----
     public double SizeVelocity;
+    public double DragVelocityX, DragVelocityY;
+    /// <summary>Иконку только что отпустили — она "докатывается" в гнездо мягче соседей.</summary>
+    public bool Settling;
     public DateTime? BounceStartedAt { get; set; }
     public bool Appearing { get; set; } = true;
     public bool Removing { get; set; }
