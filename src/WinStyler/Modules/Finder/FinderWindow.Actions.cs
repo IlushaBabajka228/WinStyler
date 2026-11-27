@@ -1,0 +1,715 @@
+﻿using System.Collections.Specialized;
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
+using WinStyler.Core.Controls;
+using WinStyler.Core.Platform;
+using WinStyler.Core.Settings;
+
+namespace WinStyler.Modules.Finder;
+
+/// <summary>Действия с файлами: поиск, открытие, переименование, буфер обмена, корзина, меню, перетаскивание.</summary>
+public partial class FinderWindow
+{
+    // =====================================================================
+    //  Поиск: по имени, в текущей папке и всех вложенных
+    // =====================================================================
+
+    private readonly DispatcherTimer _searchTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private CancellationTokenSource? _searchCts;
+    private bool _searchRunning, _suppressSearch, _inSearch;
+
+    private bool IsSearching => _inSearch;
+
+    private void SearchText_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        bool empty = SearchText.Text.Length == 0;
+        SearchHint.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        SearchClear.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+        if (_suppressSearch) return;
+        _searchTimer.Stop();
+        _searchTimer.Start();
+    }
+
+    private void SearchText_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            SearchText.Text = "";
+            ContentHost.Focus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter)
+        {
+            _searchTimer.Stop();
+            RunSearch();
+            ContentHost.Focus();
+            e.Handled = true;
+        }
+    }
+
+    private void SearchClear_Click(object sender, RoutedEventArgs e)
+    {
+        SearchText.Text = "";
+        ContentHost.Focus();
+    }
+
+    private async void RunSearch()
+    {
+        _searchCts?.Cancel();
+        string q = SearchText.Text.Trim();
+        if (q.Length == 0)
+        {
+            EndSearch();
+            return;
+        }
+        if (!_inSearch) _path = CurrentFolder; // ищем там, где стоим; после поиска вернёмся сюда же
+        _inSearch = true;
+        _searchRunning = true;
+
+        var cts = _searchCts = new CancellationTokenSource();
+        string root = Places.IsVirtual(_path) ? Places.Home : _path;
+        bool hidden = X.ShowHidden;
+        var found = new List<FileEntry>();
+        var gate = new object();
+
+        _items = new();
+        ShowItems();
+        UpdateChrome();
+
+        var task = Task.Run(() =>
+        {
+            var options = new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                IgnoreInaccessible = true,
+                MatchCasing = MatchCasing.CaseInsensitive,
+                AttributesToSkip = hidden ? 0 : FileAttributes.Hidden | FileAttributes.System,
+            };
+            try
+            {
+                foreach (var info in new DirectoryInfo(root).EnumerateFileSystemInfos("*" + q + "*", options))
+                {
+                    if (cts.IsCancellationRequested) return;
+                    if (!hidden && (info.Name.StartsWith('.') || info.FullName.Contains("\\."))) continue;
+                    FileEntry entry;
+                    try { entry = FileEntry.From(info, Path.GetDirectoryName(info.FullName)); }
+                    catch { continue; }
+                    lock (gate)
+                    {
+                        found.Add(entry);
+                        if (found.Count >= 3000) return;
+                    }
+                }
+            }
+            catch { /* ignore */ }
+        });
+
+        int shown = 0;
+        void Flush()
+        {
+            List<FileEntry> batch;
+            lock (gate)
+            {
+                if (found.Count == shown) return;
+                batch = found.ToList();
+            }
+            shown = batch.Count;
+            _items = Sorted(batch);
+            ShowItems();
+        }
+
+        while (!task.IsCompleted)
+        {
+            await Task.WhenAny(task, Task.Delay(250));
+            if (cts.IsCancellationRequested) return;
+            Flush();
+        }
+        if (cts.IsCancellationRequested) return;
+        _searchRunning = false;
+        Flush();
+        ShowItems();
+    }
+
+    private void EndSearch()
+    {
+        bool was = _inSearch;
+        _inSearch = false;
+        _searchRunning = false;
+        if (!was) return;
+        ApplyViewChrome();
+        if (Effective == FinderView.Columns) ResetColumns(_path);
+        else LoadFolder();
+        UpdateChrome();
+    }
+
+    private void ClearSearchSilently()
+    {
+        _searchCts?.Cancel();
+        _searchTimer.Stop();
+        _suppressSearch = true;
+        SearchText.Text = "";
+        _suppressSearch = false;
+        bool was = _inSearch;
+        _inSearch = false;
+        _searchRunning = false;
+        if (was) ApplyViewChrome();
+    }
+
+    // =====================================================================
+    //  Открытие
+    // =====================================================================
+
+    private void Open(FileEntry entry, bool newWindow = false)
+    {
+        if (entry.IsFolder)
+        {
+            if (newWindow) Finder.Open(entry.Path);
+            else Navigate(entry.Path);
+            return;
+        }
+        // Ярлык на папку открываем здесь же, а не в Проводнике Windows.
+        if (entry.Extension.Equals(".lnk", StringComparison.OrdinalIgnoreCase) &&
+            AppIdentity.ResolveShortcut(entry.Path) is { } target && Directory.Exists(target))
+        {
+            Navigate(target);
+            return;
+        }
+        try
+        {
+            Process.Start(new ProcessStartInfo(entry.Path)
+            {
+                UseShellExecute = true,
+                WorkingDirectory = Path.GetDirectoryName(entry.Path) ?? "",
+            });
+        }
+        catch (Exception ex)
+        {
+            Alert($"Не удалось открыть «{entry.Name}»:\n{ex.Message}");
+        }
+    }
+
+    private void OpenSelection(bool newWindow = false)
+    {
+        var sel = Selected;
+        if (sel.Count == 1)
+        {
+            Open(sel[0], newWindow);
+            return;
+        }
+        // Несколько: папки — каждая в своём окне, файлы — каждый своей программой (как в Finder).
+        foreach (var e in sel.Take(20))
+        {
+            if (e.IsFolder) Finder.Open(e.Path);
+            else Open(e);
+        }
+    }
+
+    // =====================================================================
+    //  Переименование — прямо на месте
+    // =====================================================================
+
+    private FileEntry? _renaming;
+    private TextBox? _renameBox;
+
+    private void BeginRename(FileEntry entry)
+    {
+        if (entry.IsDrive) return;
+        CommitRename();
+        if (!entry.IsSelected) SelectOnly(entry);
+        ScrollIntoView(entry);
+        _renaming = entry;
+        entry.IsRenaming = true;
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_renaming != entry) return;
+            var box = Descendants<TextBox>(ContentHost).FirstOrDefault(t => Equals(t.Tag, "rename") && t.DataContext == entry && t.IsVisible);
+            if (box == null)
+            {
+                entry.IsRenaming = false;
+                _renaming = null;
+                return;
+            }
+            _renameBox = box;
+            box.Text = entry.Name;
+            box.Focus();
+            // Как в macOS: выделено имя без расширения — можно сразу печатать новое.
+            int dot = entry.IsFolder ? -1 : entry.Name.LastIndexOf('.');
+            box.Select(0, dot > 0 ? dot : entry.Name.Length);
+            box.PreviewKeyDown -= RenameBox_PreviewKeyDown;
+            box.PreviewKeyDown += RenameBox_PreviewKeyDown;
+            box.LostKeyboardFocus -= RenameBox_LostKeyboardFocus;
+            box.LostKeyboardFocus += RenameBox_LostKeyboardFocus;
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void RenameBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            CommitRename();
+            ContentHost.Focus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            CancelRename();
+            e.Handled = true;
+        }
+    }
+
+    private void RenameBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => CommitRename();
+
+    private void CancelRename()
+    {
+        if (_renaming != null) _renaming.IsRenaming = false;
+        _renaming = null;
+        _renameBox = null;
+        ContentHost.Focus();
+    }
+
+    private void CommitRename()
+    {
+        var entry = _renaming;
+        var box = _renameBox;
+        if (entry == null) return;
+        _renaming = null;
+        _renameBox = null;
+        entry.IsRenaming = false;
+        if (box == null) return;
+
+        string name = box.Text.Trim();
+        if (name.Length == 0 || name == entry.Name) return;
+        if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            Alert("Имя не может содержать символы  \\ / : * ? \" < > |");
+            return;
+        }
+        try
+        {
+            string oldPath = entry.Path;
+            entry.Path = FileOperations.Rename(entry.Path, name);
+            TagStore.Move(oldPath, entry.Path); // теги переезжают вместе с файлом
+            entry.Name = name;
+            entry.RefreshName();
+        }
+        catch (Exception ex)
+        {
+            Alert($"Не удалось переименовать «{entry.Name}»:\n{ex.Message}");
+        }
+    }
+
+    // =====================================================================
+    //  Новая папка, дубликат, корзина
+    // =====================================================================
+
+    private bool CanWriteHere => !Places.IsVirtual(CurrentFolder) && !IsSearching;
+
+    private void NewFolder_Click(object sender, RoutedEventArgs e) => NewFolder();
+
+    private void NewFolder()
+    {
+        if (!CanWriteHere) return;
+        string dir = CurrentFolder;
+        string path = Path.Combine(dir, FileOperations.UniqueName(dir, "Новая папка"));
+        try
+        {
+            Directory.CreateDirectory(path);
+        }
+        catch (Exception ex)
+        {
+            Alert($"Не удалось создать папку:\n{ex.Message}");
+            return;
+        }
+        _pendingRename = path;
+        if (Effective == FinderView.Columns) RefreshColumn(ActiveColumn);
+        else LoadFolder(select: path);
+    }
+
+    private async void Duplicate()
+    {
+        var sel = Selected.Where(e => !e.IsDrive).ToList();
+        if (sel.Count == 0 || IsSearching) return;
+        await FileOperations.Copy(sel.Select(s => s.Path), CurrentFolder);
+        Refresh();
+    }
+
+    private int _selectIndexAfterLoad = -1;
+
+    private async void TrashSelection()
+    {
+        var sel = Selected.Where(e => !e.IsDrive).ToList();
+        if (sel.Count == 0) return;
+        _selectIndexAfterLoad = Pane.IndexOf(sel[0]);
+        await FileOperations.RunSta(() => ShellActions.MoveToRecycleBin(sel.Select(s => s.Path)));
+        if (IsSearching)
+        {
+            _items = _items.Where(i => File.Exists(i.Path) || Directory.Exists(i.Path)).ToList();
+            ShowItems();
+        }
+        else Refresh();
+    }
+
+    // =====================================================================
+    //  Буфер обмена
+    // =====================================================================
+
+    private static readonly HashSet<string> CutPaths = new(StringComparer.OrdinalIgnoreCase);
+
+    private void CopyToClipboard(bool cut)
+    {
+        var sel = Selected.Where(e => !e.IsDrive).ToList();
+        if (sel.Count == 0) return;
+        var files = new StringCollection();
+        files.AddRange(sel.Select(s => s.Path).ToArray());
+        var data = new DataObject();
+        data.SetFileDropList(files);
+        // Так Проводник Windows понимает, что файлы "вырезаны", а не скопированы.
+        data.SetData("Preferred DropEffect", new MemoryStream(BitConverter.GetBytes(cut ? 2 : 5)));
+        try { Clipboard.SetDataObject(data, true); }
+        catch { return; }
+
+        CutPaths.Clear();
+        foreach (var e in Pane.Concat(_items)) e.IsCut = false;
+        if (!cut) return;
+        foreach (var s in sel)
+        {
+            CutPaths.Add(s.Path);
+            s.IsCut = true;
+        }
+    }
+
+    private static bool ClipboardHasFiles()
+    {
+        try { return Clipboard.ContainsFileDropList(); }
+        catch { return false; }
+    }
+
+    private async void Paste()
+    {
+        if (!CanWriteHere) return;
+        string dir = CurrentFolder;
+        IDataObject? data;
+        try { data = Clipboard.GetDataObject(); }
+        catch { return; }
+        if (data?.GetData(DataFormats.FileDrop) is not string[] files || files.Length == 0) return;
+
+        bool move = data.GetData("Preferred DropEffect") is MemoryStream ms && ms.Length >= 4 && (BitConverter.ToInt32(ms.ToArray(), 0) & 2) != 0;
+        if (move)
+        {
+            await FileOperations.Move(files, dir);
+            CutPaths.Clear();
+            try { Clipboard.Clear(); } catch { /* ignore */ }
+        }
+        else await FileOperations.Copy(files, dir);
+        Refresh();
+    }
+
+    private void CopyPaths()
+    {
+        var sel = Selected;
+        string text = sel.Count > 0 ? string.Join("\r\n", sel.Select(s => s.Path)) : CurrentFolder;
+        if (text == Places.Computer) return;
+        try { Clipboard.SetText(text); } catch { /* ignore */ }
+    }
+
+    // =====================================================================
+    //  Прочее
+    // =====================================================================
+
+    private void ToggleHidden()
+    {
+        X.ShowHidden = !X.ShowHidden;
+        SettingsStore.SaveSoon();
+        Finder.RefreshAll();
+    }
+
+    internal static void OpenTerminal(string path)
+    {
+        if (Places.IsVirtual(path)) return;
+        // "C:\" в кавычках ломает разбор аргументов — превращаем в "C:\."
+        string dir = path.EndsWith('\\') ? path + "." : path;
+        try
+        {
+            Process.Start(new ProcessStartInfo("wt.exe", $"-d \"{dir}\"") { UseShellExecute = true });
+        }
+        catch
+        {
+            try { Process.Start(new ProcessStartInfo("cmd.exe") { WorkingDirectory = path, UseShellExecute = true }); }
+            catch { /* ignore */ }
+        }
+    }
+
+    private static void ShowInWindowsExplorer(FileEntry e) =>
+        ShellActions.Open("explorer.exe", e.IsDrive ? $"\"{e.Path}\"" : $"/select,\"{e.Path}\"");
+
+    // =====================================================================
+    //  Меню
+    // =====================================================================
+
+    private void Action_Click(object sender, RoutedEventArgs e) => ShowBackgroundMenu(ActionButton);
+
+    private void ShowItemMenu()
+    {
+        var sel = Selected;
+        if (sel.Count == 0) return;
+        var e = sel[0];
+        bool one = sel.Count == 1, folder = one && e.IsFolder;
+
+        var m = new MacMenu();
+        m.Item("Открыть", () => OpenSelection(), "Enter");
+        if (folder) m.Item("Открыть в новом окне", () => Finder.Open(e.Path), "Ctrl+Enter");
+        if (one && !e.IsFolder) m.Item("Открыть с помощью…", () => FileOperations.OpenWith(e.Path));
+        m.Item("Быстрый просмотр", ToggleQuickLook, "Пробел");
+        m.Separator();
+        if (!e.IsDrive)
+        {
+            if (one) m.Item("Переименовать", () => BeginRename(e), "F2");
+            m.Item("Копировать", () => CopyToClipboard(cut: false), "Ctrl+C");
+            m.Item("Вырезать", () => CopyToClipboard(cut: true), "Ctrl+X");
+            if (!IsSearching) m.Item("Дублировать", Duplicate, "Ctrl+D");
+        }
+        m.Item("Скопировать путь", CopyPaths, "Ctrl+Shift+C");
+        var quick = QuickActionsFor(sel).ToList();
+        if (quick.Count > 0)
+        {
+            m.Separator().Header("Быстрые действия");
+            foreach (var (_, title, act) in quick) m.Item(title, act);
+        }
+        var taggable = sel.Where(s => !s.IsDrive && !Places.IsVirtual(s.Path)).Select(s => s.Path).ToList();
+        if (taggable.Count > 0)
+        {
+            m.Separator().Header("Теги");
+            var dots = TagDots(taggable, 13, center: false, afterClick: () => m.CloseMenu());
+            dots.Margin = new Thickness(8, 0, 8, 4);
+            m.Custom(dots);
+        }
+        m.Separator();
+        if (folder)
+        {
+            if (IsFavorite(e.Path)) m.Item("Убрать из бокового меню", () => RemoveFavorite(e.Path));
+            else m.Item("Добавить в боковое меню", () => AddFavorite(e.Path));
+            m.Item("Открыть в Терминале", () => OpenTerminal(e.Path));
+        }
+        if ((IsSearching || Places.IsVirtual(_path)) && one && !e.IsDrive) m.Item("Показать папку с файлом", () => Navigate(Path.GetDirectoryName(e.Path)!, select: e.Path));
+        if (one) m.Item("Показать в Проводнике Windows", () => ShowInWindowsExplorer(e));
+        if (one) m.Item("Свойства", () => FileOperations.ShowProperties(e.Path), "Alt+Enter");
+        if (!e.IsDrive)
+        {
+            m.Separator();
+            m.Item("Переместить в корзину", TrashSelection, "Delete");
+        }
+        m.ShowAtCursor(ContentHost);
+    }
+
+    private void ShowBackgroundMenu(FrameworkElement? anchor)
+    {
+        string dir = CurrentFolder;
+        var m = new MacMenu();
+        m.Item("Новая папка", NewFolder, "Ctrl+Shift+N", enabled: CanWriteHere);
+        m.Item("Новый текстовый файл", NewTextFile, enabled: CanWriteHere);
+        m.Item("Вставить", Paste, "Ctrl+V", enabled: CanWriteHere && ClipboardHasFiles());
+
+        m.Separator().Header("Вид");
+        m.Item("Значки", () => SetView(FinderView.Icons), "Ctrl+1", check: _view == FinderView.Icons);
+        m.Item("Список", () => SetView(FinderView.List), "Ctrl+2", check: _view == FinderView.List);
+        m.Item("Колонки", () => SetView(FinderView.Columns), "Ctrl+3", check: _view == FinderView.Columns);
+
+        m.Separator().Header("Сортировка");
+        foreach (var (label, sort) in new[] { ("По имени", FinderSort.Name), ("По дате изменения", FinderSort.Modified), ("По размеру", FinderSort.Size), ("По типу", FinderSort.Kind) })
+            m.Item(label, () => { X.SortBy = sort; ApplySort(); }, check: X.SortBy == sort);
+        m.Item("По убыванию", () => { X.SortDescending = !X.SortDescending; ApplySort(); }, check: X.SortDescending);
+        m.Item("Папки в начале", () => { X.FoldersFirst = !X.FoldersFirst; ApplySort(); }, check: X.FoldersFirst);
+
+        m.Separator();
+        m.Item("Показывать скрытые файлы", ToggleHidden, "Ctrl+Shift+.", check: X.ShowHidden);
+        m.Item("Показывать расширения", () => { X.ShowExtensions = !X.ShowExtensions; SettingsStore.NotifyChanged(); }, check: X.ShowExtensions);
+        m.Item("Размеры папок в списке", () => { X.FolderSizes = !X.FolderSizes; SettingsStore.SaveSoon(); Reload(); }, check: X.FolderSizes);
+        m.Item("Панель сведений", ToggleInfoPane, "Ctrl+Shift+P", check: X.ShowInfoPane);
+
+        m.Separator();
+        if (!Places.IsVirtual(dir))
+        {
+            m.Item("Открыть в Терминале", () => OpenTerminal(dir));
+            m.Item("Открыть в Проводнике Windows", () => ShellActions.Open("explorer.exe", $"\"{dir}\""));
+            m.Item("Перейти к папке…", ShowGoTo, "Ctrl+L");
+            m.Item("Свойства папки", () => FileOperations.ShowProperties(dir), "Ctrl+I");
+        }
+        else m.Item("Открыть в Проводнике Windows", () => ShellActions.Open("explorer.exe", "shell:MyComputerFolder"));
+        m.Item("Обновить", Refresh, "F5");
+
+        if (anchor != null) m.ShowBelow(anchor, 6, alignRight: true);
+        else m.ShowAtCursor(ContentHost);
+    }
+
+    /// <summary>Кнопка тегов на панели: цветные кружки для выделенных файлов.</summary>
+    private void Tag_Click(object sender, RoutedEventArgs e)
+    {
+        var paths = Selected.Where(s => !s.IsDrive && !Places.IsVirtual(s.Path)).Select(s => s.Path).ToList();
+        var m = new MacMenu();
+        if (paths.Count == 0)
+        {
+            m.Header("Выберите файлы, чтобы поставить тег");
+            m.Separator().Header("Показать файлы с тегом");
+            foreach (var c in TagStore.All) m.Item(TagStore.Name(c), () => Navigate(Places.TagPath(c)));
+        }
+        else
+        {
+            m.Header(paths.Count == 1 ? "Теги для «" + Path.GetFileName(paths[0].TrimEnd('\\')) + "»" : "Теги для " + FileOperations.Plural(paths.Count, "объекта", "объектов", "объектов"));
+            var dots = TagDots(paths, 16, center: false, afterClick: () => m.CloseMenu());
+            dots.Margin = new Thickness(8, 2, 8, 6);
+            m.Custom(dots);
+        }
+        m.ShowBelow(TagButton, 6, alignRight: true);
+    }
+
+    // =====================================================================
+    //  Перетаскивание
+    // =====================================================================
+
+    private FileEntry? _dropTarget;
+
+    private void StartDragOut(FileEntry entry)
+    {
+        if (!entry.IsSelected) SelectOnly(entry);
+        var paths = Selected.Where(e => !e.IsDrive).Select(e => e.Path).ToArray();
+        if (paths.Length == 0) return;
+        var data = new DataObject(DataFormats.FileDrop, paths);
+        try
+        {
+            DragDrop.DoDragDrop(ContentHost, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
+        }
+        catch { /* ignore */ }
+        SetDropTarget(null);
+    }
+
+    private void SetDropTarget(FileEntry? entry)
+    {
+        if (_dropTarget == entry) return;
+        if (_dropTarget != null) _dropTarget.IsDropTarget = false;
+        _dropTarget = entry;
+        if (entry != null) entry.IsDropTarget = true;
+    }
+
+    /// <summary>Куда упадут файлы: на папку под курсором или в открытую папку.</summary>
+    private string DropFolderAt(DragEventArgs e, out FileEntry? folderEntry)
+    {
+        folderEntry = EntryFrom(e.OriginalSource) is { IsFolder: true } f && !f.IsSelected ? f : null;
+        if (folderEntry != null) return folderEntry.Path;
+        if (Effective == FinderView.Columns)
+        {
+            int ci = ColumnIndexFrom(e.OriginalSource);
+            if (ci >= 0 && !_columns[ci].IsPreview) return _columns[ci].Path;
+        }
+        return IsSearching ? Places.Computer : CurrentFolder;
+    }
+
+    private static DragDropEffects DropEffectFor(DragEventArgs e, string targetDir)
+    {
+        if (targetDir == "trash" || Places.IsVirtual(targetDir) || e.Data.GetData(DataFormats.FileDrop) is not string[] files || files.Length == 0)
+            return DragDropEffects.None;
+        // В саму себя, внутрь себя или туда же, где лежат, — нельзя.
+        foreach (var f in files)
+        {
+            if (Places.Same(f, targetDir) || targetDir.StartsWith(f.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+                return DragDropEffects.None;
+        }
+        if (files.All(f => Places.Same(Path.GetDirectoryName(f.TrimEnd('\\')) ?? "", targetDir))) return DragDropEffects.None;
+
+        DragDropEffects want;
+        if ((e.KeyStates & DragDropKeyStates.ControlKey) != 0) want = DragDropEffects.Copy;
+        else if ((e.KeyStates & DragDropKeyStates.ShiftKey) != 0) want = DragDropEffects.Move;
+        else
+        {
+            // Как в Проводнике: на том же диске — перенос, на другой — копия.
+            bool sameDrive = string.Equals(Path.GetPathRoot(files[0]), Path.GetPathRoot(targetDir), StringComparison.OrdinalIgnoreCase);
+            want = sameDrive ? DragDropEffects.Move : DragDropEffects.Copy;
+        }
+        if ((e.AllowedEffects & want) != 0) return want;
+        return (e.AllowedEffects & DragDropEffects.Copy) != 0 ? DragDropEffects.Copy : DragDropEffects.None;
+    }
+
+    private async void DropFiles(DragEventArgs e, string targetDir)
+    {
+        var effect = DropEffectFor(e, targetDir);
+        if (effect == DragDropEffects.None || e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+        e.Effects = effect;
+        if (effect == DragDropEffects.Move) await FileOperations.Move(files, targetDir);
+        else await FileOperations.Copy(files, targetDir);
+        Refresh();
+    }
+
+    private void Content_DragOver(object sender, DragEventArgs e)
+    {
+        string dir = DropFolderAt(e, out var folder);
+        e.Effects = DropEffectFor(e, dir);
+        SetDropTarget(e.Effects != DragDropEffects.None ? folder : null);
+        SpringOver(e.Effects != DragDropEffects.None ? folder : null);
+        e.Handled = true;
+    }
+
+    private void Content_DragLeave(object sender, DragEventArgs e)
+    {
+        SetDropTarget(null);
+        SpringOver(null);
+    }
+
+    private void Content_Drop(object sender, DragEventArgs e)
+    {
+        string dir = DropFolderAt(e, out _);
+        SetDropTarget(null);
+        SpringOver(null);
+        e.Handled = true;
+        DropFiles(e, dir);
+    }
+
+    /// <summary>Папку бросили на пустое место боковой панели — добавляем в "Избранное".</summary>
+    private void Sidebar_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetData(DataFormats.FileDrop) is string[] f && f.Any(Directory.Exists) ? DragDropEffects.Link : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void Sidebar_Drop(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+        foreach (var f in files.Where(Directory.Exists)) AddFavorite(f);
+    }
+
+    // =====================================================================
+    //  Быстрый просмотр (пробел)
+    // =====================================================================
+
+    private QuickLookWindow? _quickLook;
+
+    private FileEntry? QuickLookTarget => _focus is { IsSelected: true } f && Pane.Contains(f) ? f : Selected.FirstOrDefault();
+
+    private void ToggleQuickLook()
+    {
+        if (_quickLook is { IsVisible: true })
+        {
+            _quickLook.Close();
+            return;
+        }
+        if (QuickLookTarget is not { } entry) return;
+        _quickLook = new QuickLookWindow(this);
+        _quickLook.Closed += (_, _) =>
+        {
+            _quickLook = null;
+            Activate();
+            UpdateSelectionBrushes();
+        };
+        _quickLook.ShowEntry(entry);
+        _quickLook.Show();
+    }
+
+    private void UpdateQuickLook()
+    {
+        if (_quickLook is { IsVisible: true } && QuickLookTarget is { } entry) _quickLook.ShowEntry(entry);
+    }
+}

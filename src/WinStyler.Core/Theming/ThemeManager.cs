@@ -93,6 +93,14 @@ public static class ThemeManager
         // ----- Окно настроек: полупрозрачная боковая панель поверх системного акрила -----
         Set(r, "Theme.SidebarGlass", WithAlpha(d ? Color.FromRgb(0x1C, 0x1C, 0x1F) : Color.FromRgb(0xEC, 0xEC, 0xF0), a.Glass ? 0.55 : 1.0));
         Set(r, "Theme.CardBorder", d ? "#12FFFFFF" : "#0D000000");
+
+        // ----- Проводник (Finder) -----
+        Set(r, "Theme.ContentBg", d ? "#1E1E20" : "#FFFFFF");
+        Set(r, "Theme.RowAlt", d ? "#0AFFFFFF" : "#F4F4F6");
+        Set(r, "Theme.SelectionInactive", d ? "#464649" : "#DCDCDE");
+        Set(r, "Theme.IconSelection", d ? "#2EFFFFFF" : "#17000000");
+        Set(r, "Theme.SidebarSelected", d ? "#2AFFFFFF" : "#1C000000");
+        Set(r, "Theme.Field", d ? "#14FFFFFF" : "#0D000000");
         Set(r, "Theme.TitleBorder", d ? "#0FFFFFFF" : "#0F000000");
 
         if (!_hooked)

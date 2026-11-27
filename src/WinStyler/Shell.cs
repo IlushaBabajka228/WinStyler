@@ -76,6 +76,7 @@ public static class Shell
     public static void Exit()
     {
         EmergencyCleanup();
+        Modules.Finder.Finder.CloseAll();
         _settings?.Close();
         _dock?.Close();
         _menuBar?.Close();

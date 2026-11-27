@@ -130,6 +130,13 @@ public sealed class MacMenu : Window
         return this;
     }
 
+    /// <summary>Свой элемент (например, ряд цветных тегов, как в Finder).</summary>
+    public MacMenu Custom(FrameworkElement element)
+    {
+        _panel.Children.Add(element);
+        return this;
+    }
+
     public bool IsEmpty => _rows.Count == 0;
 
     // =====================================================================
@@ -159,6 +166,14 @@ public sealed class MacMenu : Window
         var size = Measure();
         double x = toRight ? r.Right + gap : r.Left - gap - size.Width;
         ShowAt(anchor, x, r.Top + r.Height / 2 - size.Height / 2);
+    }
+
+    /// <summary>У курсора мыши (контекстное меню в окнах).</summary>
+    public void ShowAtCursor(FrameworkElement anchor)
+    {
+        NativeMethods.GetCursorPos(out var p);
+        var dpi = VisualTreeHelper.GetDpi(anchor);
+        ShowAt(anchor, p.X / dpi.DpiScaleX + 2, p.Y / dpi.DpiScaleY + 2);
     }
 
     private Size Measure()

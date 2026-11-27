@@ -32,8 +32,12 @@ public static class SettingsStore
     /// <summary>Самый первый запуск (не было ни settings.json, ни dock.json).</summary>
     public static bool IsFirstRun { get; private set; }
 
+    /// <summary>Настройки прочитаны с диска. До этого сохранять нельзя — записали бы пустые значения поверх настоящих.</summary>
+    private static bool _loaded;
+
     public static void Load()
     {
+        _loaded = true;
         IsFirstRun = !File.Exists(FilePath) && !File.Exists(LegacyDockPath);
         Current = ReadFile() ?? MigrateFromDock() ?? new AppSettings { Dock = { Items = DefaultApps.Detect() } };
         Save();
@@ -93,6 +97,7 @@ public static class SettingsStore
 
     public static void Save()
     {
+        if (!_loaded) return;
         try
         {
             Directory.CreateDirectory(Dir);

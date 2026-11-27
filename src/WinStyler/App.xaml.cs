@@ -14,17 +14,24 @@ public partial class App : Application
     private Mutex? _mutex;
     private EventWaitHandle? _openSettings;
 
+    /// <summary>Это основная копия WinStyler (а не повторный запуск, который лишь передаёт просьбу).</summary>
+    private bool _primary;
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         bool wantSettings = e.Args.Contains("--settings");
+        // --finder [папка] — открыть Проводник WinStyler.
+        int fi = Array.IndexOf(e.Args, "--finder");
+        string? finderRequest = fi < 0 ? null : fi + 1 < e.Args.Length ? e.Args[fi + 1] : "";
 
         _mutex = new Mutex(true, MutexName, out bool first);
         if (!first)
         {
-            // Уже запущено — просим работающую копию открыть настройки.
+            // Уже запущено — передаём просьбу работающей копии: открыть Проводник или настройки.
             try
             {
+                System.IO.File.WriteAllText(RequestFile, finderRequest != null ? "finder|" + finderRequest : "settings");
                 using var ev = EventWaitHandle.OpenExisting(OpenSettingsEvent);
                 ev.Set();
             }
@@ -32,12 +39,13 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        _primary = true;
 
         _openSettings = new EventWaitHandle(false, EventResetMode.AutoReset, OpenSettingsEvent);
         var waiter = new Thread(() =>
         {
             while (_openSettings.WaitOne())
-                Dispatcher.BeginInvoke(() => Shell.OpenSettings());
+                Dispatcher.BeginInvoke(HandleRequest);
         }) { IsBackground = true, Name = "OpenSettingsListener" };
         waiter.Start();
 
@@ -48,6 +56,31 @@ public partial class App : Application
 
         Shell.Start();
         if (wantSettings || SettingsStore.IsFirstRun) Shell.OpenSettings();
+        if (finderRequest != null) Modules.Finder.Finder.Open(finderRequest.Length > 0 ? finderRequest : null);
+    }
+
+    private static string RequestFile => System.IO.Path.Combine(SettingsStore.Dir, "request.txt");
+
+    /// <summary>Просьба от повторного запуска WinStyler.exe.</summary>
+    private static void HandleRequest()
+    {
+        string request = "settings";
+        try
+        {
+            if (System.IO.File.Exists(RequestFile))
+            {
+                request = System.IO.File.ReadAllText(RequestFile);
+                System.IO.File.Delete(RequestFile);
+            }
+        }
+        catch { /* ignore */ }
+
+        if (request.StartsWith("finder|"))
+        {
+            string path = request["finder|".Length..];
+            Modules.Finder.Finder.Open(path.Length > 0 ? path : null);
+        }
+        else Shell.OpenSettings();
     }
 
     private void OnCrash(object sender, DispatcherUnhandledExceptionEventArgs e)
@@ -64,7 +97,9 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        Shell.EmergencyCleanup();
+        // Повторный запуск настроек не загружал — ему нельзя ни сохранять их, ни трогать панель задач,
+        // иначе он затрёт настройки основной копии значениями по умолчанию.
+        if (_primary) Shell.EmergencyCleanup();
         _openSettings?.Dispose();
         _mutex?.Dispose();
         base.OnExit(e);

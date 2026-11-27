@@ -90,11 +90,58 @@ public sealed class WindowsSettings
     public bool OriginalTaskbarAutoHide { get; set; }
 }
 
-/// <summary>Заготовка под собственный Проводник.</summary>
+/// <summary>Свой Проводник в стиле Finder.</summary>
 public sealed class ExplorerSettings
 {
+    /// <summary>Устарело (заготовка из ранних версий), не используется.</summary>
     public bool Enabled { get; set; }
+
+    /// <summary>Иконка "Проводник" в Dock открывает Проводник WinStyler вместо стандартного.</summary>
+    public bool ReplaceInDock { get; set; } = true;
+
+    public FinderView View { get; set; } = FinderView.Icons;
+    public double IconSize { get; set; } = 64;
+    public FinderSort SortBy { get; set; } = FinderSort.Name;
+    public bool SortDescending { get; set; }
+    public bool FoldersFirst { get; set; } = true;
+    public bool ShowExtensions { get; set; } = true;
+    public bool ShowHidden { get; set; }
+
+    /// <summary>С какой папки открывается новое окно: home, desktop, downloads, documents, computer.</summary>
+    public string StartFolder { get; set; } = "home";
+
+    public double SidebarWidth { get; set; } = 200;
+    public double ColName { get; set; } = 300;
+    public double ColDate { get; set; } = 170;
+    public double ColSize { get; set; } = 90;
+    public double ColKind { get; set; } = 170;
+
+    /// <summary>Папки, которые пользователь добавил в "Избранное".</summary>
+    public List<string> Favorites { get; set; } = new();
+
+    /// <summary>Стандартные папки, которые пользователь убрал из "Избранного".</summary>
+    public List<string> HiddenFavorites { get; set; } = new();
+
+    /// <summary>Панель сведений справа (Ctrl+Shift+P).</summary>
+    public bool ShowInfoPane { get; set; }
+    public double InfoPaneWidth { get; set; } = 270;
+
+    /// <summary>Считать размеры папок в виде "Список" (Проводник Windows так не умеет).</summary>
+    public bool FolderSizes { get; set; } = true;
+
+    /// <summary>Свёрнутые разделы боковой панели.</summary>
+    public List<string> CollapsedSections { get; set; } = new();
+
+    /// <summary>Положение и размер окна (null — по умолчанию).</summary>
+    public double? WindowLeft { get; set; }
+    public double? WindowTop { get; set; }
+    public double WindowWidth { get; set; } = 1080;
+    public double WindowHeight { get; set; } = 680;
+    public bool WindowMaximized { get; set; }
 }
+
+public enum FinderView { Icons, List, Columns }
+public enum FinderSort { Name, Modified, Size, Kind }
 
 /// <summary>Набор приложений, которые кладём в Dock при первом запуске.</summary>
 public static class DefaultApps

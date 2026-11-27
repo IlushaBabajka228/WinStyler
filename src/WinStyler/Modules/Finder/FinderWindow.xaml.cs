@@ -1,0 +1,842 @@
+﻿using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using WinStyler.Core.Controls;
+using WinStyler.Core.Platform;
+using WinStyler.Core.Settings;
+using WinStyler.Core.Theming;
+
+namespace WinStyler.Modules.Finder;
+
+/// <summary>
+/// Проводник в стиле Finder из macOS.
+/// Этот файл — навигация, загрузка папок, боковая панель и строка пути;
+/// виды и выделение — в FinderWindow.Views.cs; действия с файлами — в FinderWindow.Actions.cs.
+/// </summary>
+public partial class FinderWindow : Window
+{
+    private static ExplorerSettings X => SettingsStore.Current.Explorer;
+
+    private string _path = Places.Home;                 // текущая папка (в "Колонках" — корневая)
+    private readonly List<string> _back = new(), _forward = new();
+    private List<FileEntry> _all = new();               // всё содержимое папки
+    private List<FileEntry> _items = new();             // то, что показано (отсортировано / найдено)
+    private CancellationTokenSource? _loadCts;
+    private FileSystemWatcher? _watcher;
+    private readonly DispatcherTimer _refreshTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
+    private string? _watchedPath;
+    private string? _pendingRename;
+    private bool _ready;
+
+    public FinderWindow(string? path = null, bool restorePlacement = true)
+    {
+        Resources["Finder.IconSize"] = X.IconSize;
+        Resources["Finder.CellWidth"] = 110.0;
+        Resources["Finder.CellHeight"] = X.IconSize + 66;
+        ApplyColumnWidths();
+        InitializeComponent();
+        RestorePlacement(cascade: !restorePlacement);
+
+        FileEntry.ShowExtensions = X.ShowExtensions;
+        SidebarColumn.Width = new GridLength(Math.Clamp(X.SidebarWidth, 150, 360));
+        IconSizeSlider.Value = X.IconSize;
+        BuildListHeader();
+        UpdateSelectionBrushes();
+        BuildSidebar();
+        InitInfo();
+        InitSpring();
+
+        _refreshTimer.Tick += (_, _) =>
+        {
+            _refreshTimer.Stop();
+            Refresh();
+        };
+        _searchTimer.Tick += (_, _) =>
+        {
+            _searchTimer.Stop();
+            RunSearch();
+        };
+
+        SourceInitialized += (_, _) => ApplyFrame();
+        Activated += (_, _) =>
+        {
+            UpdateSelectionBrushes();
+            BuildSidebar(); // могли вставить флешку
+        };
+        Deactivated += (_, _) => UpdateSelectionBrushes();
+        SettingsStore.Changed += OnSettingsChanged;
+        Closed += (_, _) =>
+        {
+            SettingsStore.Changed -= OnSettingsChanged;
+            _loadCts?.Cancel();
+            _searchCts?.Cancel();
+            _watcher?.Dispose();
+            _quickLook?.Close();
+        };
+        StateChanged += (_, _) => Root.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
+        Loaded += (_, _) => ContentHost.Focus();
+
+        _ready = true;
+        _view = X.View;
+        ApplyViewChrome();
+        Navigate(path ?? Places.Resolve(X.StartFolder));
+    }
+
+    private void ApplyFrame()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        Glass.PrepareTransparent(this);
+        Glass.SetDarkFrame(hwnd, ThemeManager.IsDark);
+        Glass.SetRoundCorners(hwnd, true);
+        // Системный акрил под боковой панелью — как полупрозрачный сайдбар Finder.
+        Glass.SetBackdrop(hwnd, SettingsStore.Current.Appearance.Glass ? 3 : 1);
+    }
+
+    private (bool Hidden, bool FoldersFirst, IconStyle Style) _seen =
+        (X.ShowHidden, X.FoldersFirst, SettingsStore.Current.Appearance.IconStyle);
+
+    private void OnSettingsChanged()
+    {
+        ApplyFrame();
+        UpdateSelectionBrushes();
+        bool namesChanged = FileEntry.ShowExtensions != X.ShowExtensions;
+        FileEntry.ShowExtensions = X.ShowExtensions;
+        if (namesChanged)
+            foreach (var e in _all.Concat(_items).Concat(_columns.SelectMany(c => c.Entries))) e.RefreshName();
+
+        // Скрытые файлы, порядок папок, стиль иконок — перечитываем содержимое.
+        var now = (X.ShowHidden, X.FoldersFirst, SettingsStore.Current.Appearance.IconStyle);
+        if (now == _seen) return;
+        if (now.Item3 != _seen.Style) FinderIcons.Clear();
+        _seen = now;
+        Reload();
+    }
+
+    /// <summary>Перечитать всё, что на экране (в "Колонках" — с сохранением выбранного пути).</summary>
+    internal void Reload()
+    {
+        if (IsSearching) RunSearch();
+        else if (Effective == FinderView.Columns) ResetColumns(_path, _columns.Count > 0 ? _columns[0].Entries.FirstOrDefault(e => e.IsSelected)?.Path : null);
+        else LoadFolder(keepSelection: true);
+    }
+
+    /// <summary>Выделение: акцентное в активном окне, серое — в фоновом (как в macOS).</summary>
+    private void UpdateSelectionBrushes()
+    {
+        bool active = IsActive || MacMenu.OpenCount > 0 || _quickLook is { IsVisible: true };
+        Resources["Finder.Sel"] = FindResource(active ? "Theme.Accent" : "Theme.SelectionInactive");
+        Resources["Finder.SelText"] = FindResource(active ? "Theme.AccentText" : "Theme.Text");
+    }
+
+    // =====================================================================
+    //  Навигация
+    // =====================================================================
+
+    /// <summary>Папка, с которой сейчас работают: куда создаётся новая папка, куда вставляются файлы.</summary>
+    public string CurrentFolder => Effective == FinderView.Columns && ActiveColumn is { } c ? c.Path : _path;
+
+    public void Navigate(string path, bool addHistory = true, string? select = null, int? direction = null)
+    {
+        if (!Places.IsVirtual(path))
+        {
+            path = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
+            if (path.Length == 2 && path[1] == ':') path += "\\";
+            if (!Directory.Exists(path))
+            {
+                Alert($"Папка «{path}» не найдена.");
+                return;
+            }
+            path = Path.GetFullPath(path);
+        }
+
+        // Вглубь — содержимое въезжает справа, наверх — слева (как в macOS).
+        _navDirection = direction ?? (IsInside(path, _path) ? 1 : IsInside(_path, path) ? -1 : 0);
+        _animatePending = !Places.Same(path, _path);
+
+        if (addHistory && !Places.Same(_path, path))
+        {
+            _back.Add(_path);
+            _forward.Clear();
+        }
+        _path = path;
+        ClearSearchSilently();
+
+        if (Effective == FinderView.Columns) ResetColumns(path, select);
+        else LoadFolder(select);
+        UpdateChrome();
+    }
+
+    private bool _animatePending;
+
+    /// <summary>Лежит ли <paramref name="child"/> внутри <paramref name="parent"/>.</summary>
+    private static bool IsInside(string child, string parent) =>
+        !Places.IsVirtual(child) && (parent == Places.Computer ||
+            (!Places.IsVirtual(parent) && child.StartsWith(parent.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)));
+
+    private void GoBack()
+    {
+        if (_back.Count == 0) return;
+        string from = _path;
+        _forward.Add(_path);
+        string to = _back[^1];
+        _back.RemoveAt(_back.Count - 1);
+        Navigate(to, addHistory: false, select: ChildOf(to, from), direction: -1);
+    }
+
+    private void GoForward()
+    {
+        if (_forward.Count == 0) return;
+        _back.Add(_path);
+        string to = _forward[^1];
+        _forward.RemoveAt(_forward.Count - 1);
+        Navigate(to, addHistory: false, direction: 1);
+    }
+
+    private void GoUp()
+    {
+        string cur = CurrentFolder;
+        if (Places.IsVirtual(cur)) return;
+        if (cur.TrimEnd('\\').Length <= 2)
+        {
+            Navigate(Places.Computer, select: cur);
+            return;
+        }
+        if (Directory.GetParent(cur.TrimEnd('\\'))?.FullName is { } parent) Navigate(parent, select: cur);
+    }
+
+    /// <summary>Возвращаясь назад, выделяем папку, из которой пришли — как в macOS.</summary>
+    private static string? ChildOf(string parent, string child)
+    {
+        if (parent == Places.Computer) return Path.GetPathRoot(child);
+        var p = Directory.GetParent(child.TrimEnd('\\'))?.FullName;
+        return p != null && Places.Same(p, parent) ? child : null;
+    }
+
+    private void Back_Click(object sender, RoutedEventArgs e) => GoBack();
+    private void Forward_Click(object sender, RoutedEventArgs e) => GoForward();
+
+    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+    private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void Maximize_Click(object sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    // =====================================================================
+    //  Загрузка папки
+    // =====================================================================
+
+    private async void LoadFolder(string? select = null, bool keepSelection = false)
+    {
+        _loadCts?.Cancel();
+        var cts = _loadCts = new CancellationTokenSource();
+        string path = _path;
+        bool hidden = X.ShowHidden;
+        var keep = keepSelection ? _items.Where(i => i.IsSelected).Select(i => i.Path).ToHashSet(StringComparer.OrdinalIgnoreCase) : null;
+        Watch(path);
+
+        List<FileEntry> list;
+        string? error = null;
+        try
+        {
+            list = await Task.Run(() => Enumerate(path, hidden, cts.Token), cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            list = new();
+            error = ex is UnauthorizedAccessException ? "Нет доступа к этой папке." : ex.Message;
+        }
+        if (cts.IsCancellationRequested || !ReferenceEquals(path, _path) || IsSearching) return;
+
+        _all = list;
+        _items = _path == Places.Recent ? list : Sorted(list); // недавние — по свежести
+        MarkCut(_items);
+        if (keep != null)
+            foreach (var e in _items) e.IsSelected = keep.Contains(e.Path);
+        if (select != null)
+            foreach (var e in _items) e.IsSelected = Places.Same(e.Path, select);
+        // После удаления выделяем то, что встало на место удалённого.
+        if (_selectIndexAfterLoad >= 0 && _items.Count > 0 && !_items.Any(i => i.IsSelected))
+            _items[Math.Min(_selectIndexAfterLoad, _items.Count - 1)].IsSelected = true;
+        _selectIndexAfterLoad = -1;
+        _anchor = _focus = _items.FirstOrDefault(i => i.IsSelected);
+
+        ShowItems(error);
+        if (_animatePending)
+        {
+            _animatePending = false;
+            AnimateContent();
+        }
+        if (_anchor is { } anchor) _ = Dispatcher.BeginInvoke(() => ScrollIntoView(anchor), DispatcherPriority.Loaded);
+
+        if (_pendingRename != null && _items.FirstOrDefault(i => Places.Same(i.Path, _pendingRename)) is { } toRename)
+        {
+            _pendingRename = null;
+            BeginRename(toRename);
+        }
+    }
+
+    internal static List<FileEntry> Enumerate(string path, bool hidden, CancellationToken ct)
+    {
+        var list = new List<FileEntry>();
+        if (path == Places.Recent) return EnumerateRecent(hidden, ct);
+        if (Places.TagOf(path) is { } tag)
+        {
+            foreach (var p in TagStore.PathsWith(tag))
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    FileSystemInfo info = Directory.Exists(p) ? new DirectoryInfo(p) : new FileInfo(p);
+                    if (info.Exists) list.Add(FileEntry.From(info, Path.GetDirectoryName(p)));
+                }
+                catch { /* ignore */ }
+            }
+            return list;
+        }
+        if (path == Places.Computer)
+        {
+            foreach (var d in DriveInfo.GetDrives())
+            {
+                string? extra = null;
+                double fill = -1;
+                try
+                {
+                    if (d.DriveType is DriveType.Fixed or DriveType.Removable && d.IsReady)
+                    {
+                        extra = $"{FileOperations.FormatSize(d.AvailableFreeSpace)} свободно из {FileOperations.FormatSize(d.TotalSize)}";
+                        fill = d.TotalSize > 0 ? (d.TotalSize - d.TotalFreeSpace) / (double)d.TotalSize : -1;
+                    }
+                }
+                catch { /* ignore */ }
+                list.Add(new FileEntry { Path = d.Name, Name = Places.DriveLabel(d.Name), IsFolder = true, IsDrive = true, Extra = extra, Fill = fill });
+            }
+            return list;
+        }
+
+        var options = new EnumerationOptions
+        {
+            IgnoreInaccessible = true,
+            AttributesToSkip = hidden ? 0 : FileAttributes.Hidden | FileAttributes.System,
+        };
+        var dir = new DirectoryInfo(path);
+        if (!dir.Exists) throw new DirectoryNotFoundException($"Папка «{path}» не найдена.");
+        foreach (var info in dir.EnumerateFileSystemInfos("*", options))
+        {
+            ct.ThrowIfCancellationRequested();
+            // Как в macOS: ".cache", ".nuget" и т.п. — служебные, показываем вместе со скрытыми.
+            if (!hidden && info.Name.StartsWith('.')) continue;
+            try { list.Add(FileEntry.From(info)); }
+            catch { /* файл исчез прямо во время чтения */ }
+        }
+        return list;
+    }
+
+    /// <summary>Недавние файлы — из системной папки Recent (ярлыки на то, что открывали), самые свежие сверху.</summary>
+    private static List<FileEntry> EnumerateRecent(bool hidden, CancellationToken ct)
+    {
+        var list = new List<FileEntry>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string dir = Environment.GetFolderPath(Environment.SpecialFolder.Recent);
+        IEnumerable<FileInfo> links;
+        try { links = new DirectoryInfo(dir).EnumerateFiles("*.lnk").OrderByDescending(f => f.LastWriteTime).Take(300).ToList(); }
+        catch { return list; }
+        foreach (var lnk in links)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                if (AppIdentity.ResolveShortcut(lnk.FullName) is not { } target || !seen.Add(target)) continue;
+                if (!File.Exists(target)) continue; // папки и исчезнувшие файлы не показываем
+                var info = new FileInfo(target);
+                if (!hidden && (info.Attributes & FileAttributes.Hidden) != 0) continue;
+                list.Add(FileEntry.From(info, Path.GetDirectoryName(target)));
+                if (list.Count >= 150) break;
+            }
+            catch { /* ignore */ }
+        }
+        return list;
+    }
+
+    /// <summary>Сортировка как в Finder: папки сначала (если включено), имена — "естественно" (файл2 раньше файл10).</summary>
+    internal static List<FileEntry> Sorted(IEnumerable<FileEntry> source)
+    {
+        var list = source.ToList();
+        if (list.Count > 0 && list[0].IsDrive) return list;
+        var by = X.SortBy;
+        bool desc = X.SortDescending, foldersFirst = X.FoldersFirst;
+        list.Sort((a, b) =>
+        {
+            if (foldersFirst && a.IsFolder != b.IsFolder) return a.IsFolder ? -1 : 1;
+            int r = by switch
+            {
+                FinderSort.Modified => a.Modified.CompareTo(b.Modified),
+                FinderSort.Size => a.Size.CompareTo(b.Size),
+                FinderSort.Kind => string.Compare(a.Kind, b.Kind, StringComparison.CurrentCultureIgnoreCase),
+                _ => 0,
+            };
+            if (desc) r = -r;
+            if (r == 0) r = desc && by == FinderSort.Name ? FileOperations.CompareNatural(b.Name, a.Name) : FileOperations.CompareNatural(a.Name, b.Name);
+            return r;
+        });
+        return list;
+    }
+
+    private static void MarkCut(IEnumerable<FileEntry> list)
+    {
+        if (CutPaths.Count == 0) return;
+        foreach (var e in list) e.IsCut = CutPaths.Contains(e.Path);
+    }
+
+    /// <summary>Перечитать текущую папку, сохранив выделение (после изменений на диске).</summary>
+    public void Refresh()
+    {
+        if (IsSearching) return;
+        if (_renaming != null)
+        {
+            // Пока имя редактируют, список не перестраиваем — иначе поле ввода пропадёт.
+            _refreshTimer.Stop();
+            _refreshTimer.Start();
+            return;
+        }
+        if (Effective == FinderView.Columns) RefreshColumn(ActiveColumn);
+        else LoadFolder(keepSelection: true);
+        BuildSidebar();
+    }
+
+    /// <summary>Следим за папкой: файлы, появившиеся или удалённые другими программами, сразу видны.</summary>
+    private void Watch(string path)
+    {
+        if (_watchedPath != null && Places.Same(_watchedPath, path)) return;
+        _watcher?.Dispose();
+        _watcher = null;
+        _watchedPath = path;
+        if (Places.IsVirtual(path)) return;
+        try
+        {
+            _watcher = new FileSystemWatcher(path)
+            {
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.Size | NotifyFilters.LastWrite,
+                IncludeSubdirectories = false,
+            };
+            FileSystemEventHandler h = (_, _) => _ = Dispatcher.BeginInvoke(() =>
+            {
+                _refreshTimer.Stop();
+                _refreshTimer.Start();
+            });
+            _watcher.Created += h;
+            _watcher.Deleted += h;
+            _watcher.Changed += h;
+            _watcher.Renamed += (s, e) => h(s, e);
+            _watcher.EnableRaisingEvents = true;
+        }
+        catch
+        {
+            _watcher = null;
+        }
+    }
+
+    // =====================================================================
+    //  Шапка, строка пути, статус
+    // =====================================================================
+
+    private void UpdateChrome()
+    {
+        string folder = CurrentFolder;
+        string title = IsSearching ? $"Поиск «{SearchText.Text.Trim()}»" : Places.DisplayName(folder);
+        TitleText.Text = title;
+        Title = title;
+        BackButton.IsEnabled = _back.Count > 0;
+        ForwardButton.IsEnabled = _forward.Count > 0;
+        NewFolderButton.IsEnabled = !Places.IsVirtual(folder) && !IsSearching;
+        TitleIcon.Source = IsSearching || Places.IsVirtual(folder) ? null : FolderArt.For(Places.GlyphFor(folder));
+        TitleIcon.Visibility = TitleIcon.Source == null ? Visibility.Collapsed : Visibility.Visible;
+        HighlightSidebar(folder);
+        BuildPathBar(folder);
+        UpdateStatus();
+        Watch(folder);
+    }
+
+    private void BuildPathBar(string folder)
+    {
+        PathBar.Children.Clear();
+        var parts = new List<(string Path, string Name)>();
+        if (Places.IsVirtual(folder)) parts.Add((folder, Places.DisplayName(folder)));
+        else
+        {
+            var dir = new DirectoryInfo(folder);
+            for (var d = dir; d != null; d = d.Parent)
+                parts.Insert(0, (d.FullName, d.Parent == null ? Places.DriveLabel(d.FullName) : d.Name));
+        }
+
+        for (int i = 0; i < parts.Count; i++)
+        {
+            var (p, name) = parts[i];
+            if (i > 0)
+                PathBar.Children.Add(new TextBlock
+                {
+                    Text = "", FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 8,
+                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(5, 1, 5, 0), Opacity = 0.5,
+                }.WithResource(TextBlock.ForegroundProperty, "Theme.SubText"));
+
+            var seg = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent, Cursor = Cursors.Hand, Tag = p };
+            seg.Children.Add(new Image
+            {
+                Source = i == 0 && p != Places.Computer ? null : FolderArt.For(Places.GlyphFor(p)),
+                Width = 14, Height = 14, Margin = new Thickness(0, 0, 4, 0),
+                Visibility = i == 0 ? Visibility.Collapsed : Visibility.Visible,
+            });
+            seg.Children.Add(new TextBlock { Text = name, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center }
+                .WithResource(TextBlock.ForegroundProperty, i == parts.Count - 1 ? "Theme.Text" : "Theme.SubText"));
+            seg.MouseLeftButtonUp += (_, _) => Navigate(p);
+            PathBar.Children.Add(seg);
+        }
+        (PathBar.Parent as ScrollViewer)?.ScrollToRightEnd();
+    }
+
+    private readonly Dictionary<string, (DateTime At, string Text)> _freeSpace = new(StringComparer.OrdinalIgnoreCase);
+
+    private void UpdateStatus()
+    {
+        if (!_ready) return;
+        var pane = Pane;
+        int selected = pane.Count(e => e.IsSelected);
+        string text;
+        if (IsSearching)
+            text = (_searchRunning ? "Поиск… " : "") + "Найдено: " + pane.Count;
+        else
+        {
+            text = selected > 0 ? $"Выбрано {selected} из {pane.Count}" : FileOperations.Plural(pane.Count, "объект", "объекта", "объектов");
+            // Сколько весит выделенное (папки — если их размер уже посчитан).
+            long bytes = pane.Where(e => e.IsSelected && !e.IsDrive && e.Size > 0).Sum(e => e.Size);
+            if (selected > 0 && bytes > 0) text += $" · {FileOperations.FormatSize(bytes)}";
+        }
+
+        string folder = CurrentFolder;
+        if (!IsSearching && !Places.IsVirtual(folder) && Path.GetPathRoot(folder) is { Length: > 0 } root)
+        {
+            if (!_freeSpace.TryGetValue(root, out var fs) || (DateTime.Now - fs.At).TotalSeconds > 5)
+            {
+                string free = "";
+                try
+                {
+                    var d = new DriveInfo(root);
+                    if (d.IsReady) free = FileOperations.FormatSize(d.AvailableFreeSpace) + " доступно";
+                }
+                catch { /* ignore */ }
+                _freeSpace[root] = fs = (DateTime.Now, free);
+            }
+            if (fs.Text.Length > 0) text += ", " + fs.Text;
+        }
+        StatusText.Text = text;
+    }
+
+    // =====================================================================
+    //  Боковая панель
+    // =====================================================================
+
+    private readonly List<Border> _sidebarItems = new();
+
+    private static IEnumerable<(string Path, string Title, string Glyph)> DefaultFavorites()
+    {
+        yield return (Places.Desktop, "Рабочий стол", "");
+        yield return (Places.Downloads, "Загрузки", "");
+        yield return (Places.Documents, "Документы", "");
+        yield return (Places.Pictures, "Изображения", "");
+        yield return (Places.Music, "Музыка", "");
+        yield return (Places.Videos, "Видео", "");
+        yield return (Places.Home, Environment.UserName, "");
+        if (Places.OneDrive is { } od) yield return (od, "OneDrive", "");
+    }
+
+    private void BuildSidebar()
+    {
+        SidebarPanel.Children.Clear();
+        _sidebarItems.Clear();
+
+        if (SidebarSection("Избранное"))
+        {
+            SidebarItem(Places.Recent, "Недавние", "");
+            foreach (var (p, title, glyph) in DefaultFavorites())
+                if (Directory.Exists(p) && !X.HiddenFavorites.Any(h => Places.Same(h, p)))
+                    SidebarItem(p, title, glyph, favorite: true);
+            foreach (var p in X.Favorites.Where(Directory.Exists))
+                SidebarItem(p, Places.DisplayName(p), "", favorite: true);
+        }
+
+        if (SidebarSection("Места"))
+        {
+            SidebarItem(Places.Computer, "Этот компьютер", "");
+            foreach (var d in DriveInfo.GetDrives())
+            {
+                if (d.DriveType is DriveType.NoRootDirectory or DriveType.Unknown) continue;
+                string glyph = d.DriveType switch
+                {
+                    DriveType.Removable => "",
+                    DriveType.Network => "",
+                    DriveType.CDRom => "",
+                    _ => "",
+                };
+                SidebarItem(d.Name, Places.DriveLabel(d.Name), glyph, eject: d.DriveType is DriveType.Removable or DriveType.CDRom);
+            }
+            SidebarItem("trash", "Корзина", "");
+        }
+
+        if (SidebarSection("Теги"))
+            foreach (var c in TagStore.All)
+                SidebarItem(Places.TagPath(c), TagStore.Name(c), "", tag: c);
+
+        HighlightSidebar(_ready ? CurrentFolder : _path);
+    }
+
+    /// <summary>Заголовок раздела; клик сворачивает раздел (как в Finder). Возвращает, развёрнут ли он.</summary>
+    private bool SidebarSection(string title)
+    {
+        bool collapsed = X.CollapsedSections.Contains(title);
+        var header = new DockPanel { Background = Brushes.Transparent, Cursor = Cursors.Hand, Margin = new Thickness(10, SidebarPanel.Children.Count == 0 ? 0 : 14, 4, 4) };
+        var chevron = new TextBlock
+        {
+            Text = collapsed ? "" : "", FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 8,
+            VerticalAlignment = VerticalAlignment.Center, Opacity = collapsed ? 0.8 : 0, Margin = new Thickness(0, 1, 4, 0),
+        }.WithResource(TextBlock.ForegroundProperty, "Theme.SubText");
+        DockPanel.SetDock(chevron, Dock.Right);
+        header.Children.Add(chevron);
+        header.Children.Add(new TextBlock { Text = title, FontSize = 11, FontWeight = FontWeights.SemiBold }
+            .WithResource(TextBlock.ForegroundProperty, "Theme.SubText"));
+        header.MouseEnter += (_, _) => chevron.Opacity = 0.8;
+        header.MouseLeave += (_, _) => chevron.Opacity = collapsed ? 0.8 : 0;
+        header.MouseLeftButtonUp += (_, _) =>
+        {
+            if (!X.CollapsedSections.Remove(title)) X.CollapsedSections.Add(title);
+            SettingsStore.SaveSoon();
+            BuildSidebar();
+        };
+        SidebarPanel.Children.Add(header);
+        return !collapsed;
+    }
+
+    private Border? _sidebarSelected;
+
+    private void SidebarItem(string path, string title, string glyph, bool favorite = false, bool eject = false, TagColor? tag = null)
+    {
+        var row = new DockPanel();
+        if (tag is { } tc)
+            row.Children.Add(new System.Windows.Shapes.Ellipse
+            {
+                Width = 10, Height = 10, Fill = TagStore.Brush(tc), Margin = new Thickness(4, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center,
+            });
+        else
+            row.Children.Add(new TextBlock
+            {
+                Text = glyph, FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 14, Width = 18,
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0),
+            }.WithResource(TextBlock.ForegroundProperty, "Theme.Accent"));
+
+        if (eject)
+        {
+            // Кнопка "Извлечь" для флешек, как в Finder.
+            var ej = new TextBlock
+            {
+                Text = "", FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 12, Cursor = Cursors.Hand,
+                VerticalAlignment = VerticalAlignment.Center, Opacity = 0.55, ToolTip = "Извлечь", Padding = new Thickness(4, 0, 0, 0),
+            }.WithResource(TextBlock.ForegroundProperty, "Theme.Text");
+            ej.MouseEnter += (_, _) => ej.Opacity = 1;
+            ej.MouseLeave += (_, _) => ej.Opacity = 0.55;
+            ej.MouseLeftButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                Eject(path);
+            };
+            DockPanel.SetDock(ej, Dock.Right);
+            row.Children.Add(ej);
+        }
+        row.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+
+        var item = new Border
+        {
+            Child = row, Tag = path, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 5, 8, 5),
+            Margin = new Thickness(0, 1, 0, 0), Background = Brushes.Transparent,
+            AllowDrop = (path != "trash" && !Places.IsVirtual(path)) || tag != null,
+            ToolTip = path == "trash" || Places.IsVirtual(path) ? null : path,
+        };
+        item.MouseEnter += (_, _) => { if (item != _sidebarSelected) item.SetResourceReference(Border.BackgroundProperty, "Theme.Hover"); };
+        item.MouseLeave += (_, _) => { if (item != _sidebarSelected) item.Background = Brushes.Transparent; };
+        item.MouseLeftButtonUp += (_, _) =>
+        {
+            if (path == "trash") ShellActions.Open(ShellActions.RecycleBinLaunch);
+            else Navigate(path);
+        };
+        item.MouseRightButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            SidebarMenu(item, path, favorite);
+        };
+        item.DragOver += (_, e) =>
+        {
+            // На тег — поставить тег перетаскиваемым файлам.
+            e.Effects = tag != null
+                ? (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } ? DragDropEffects.Link : DragDropEffects.None)
+                : DropEffectFor(e, path);
+            item.SetResourceReference(Border.BackgroundProperty, "Theme.SidebarSelected");
+            e.Handled = true;
+        };
+        item.DragLeave += (_, _) => HighlightSidebar(CurrentFolder);
+        item.Drop += (_, e) =>
+        {
+            e.Handled = true;
+            HighlightSidebar(CurrentFolder);
+            if (tag is { } t)
+            {
+                if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
+                {
+                    var need = files.Where(f => !TagStore.Get(f).Contains(t)).ToList();
+                    if (need.Count > 0) TagStore.Toggle(need, t);
+                }
+            }
+            else DropFiles(e, path);
+        };
+        _sidebarItems.Add(item);
+        SidebarPanel.Children.Add(item);
+    }
+
+    /// <summary>Безопасно извлечь флешку.</summary>
+    private void Eject(string root)
+    {
+        if (!Places.IsVirtual(CurrentFolder) && Places.Same(Path.GetPathRoot(CurrentFolder) ?? "", root)) Navigate(Places.Computer);
+        _watcher?.Dispose();
+        _watcher = null;
+        _watchedPath = null;
+        try
+        {
+            // Тот же путь, что и пункт "Извлечь" в меню диска Проводника.
+            var shell = Type.GetTypeFromProgID("Shell.Application");
+            dynamic? app = shell != null ? Activator.CreateInstance(shell) : null;
+            app?.NameSpace(17).ParseName(root.TrimEnd('\\')).InvokeVerb("Eject");
+        }
+        catch (Exception ex)
+        {
+            Alert($"Не удалось извлечь диск:\n{ex.Message}");
+        }
+        _ = Task.Delay(1500).ContinueWith(_ => Dispatcher.BeginInvoke(BuildSidebar));
+    }
+
+    private void HighlightSidebar(string folder)
+    {
+        _sidebarSelected = null;
+        foreach (var item in _sidebarItems)
+        {
+            bool on = _sidebarSelected == null && item.Tag is string p && Places.Same(p, folder);
+            if (on)
+            {
+                _sidebarSelected = item;
+                item.SetResourceReference(Border.BackgroundProperty, "Theme.SidebarSelected");
+            }
+            else if (item.IsMouseOver) item.SetResourceReference(Border.BackgroundProperty, "Theme.Hover");
+            else item.Background = Brushes.Transparent;
+        }
+    }
+
+    private void SidebarMenu(Border item, string path, bool favorite)
+    {
+        if (path == "trash")
+        {
+            new MacMenu()
+                .Item("Открыть корзину", () => ShellActions.Open(ShellActions.RecycleBinLaunch))
+                .Item("Очистить корзину", () => ShellActions.EmptyRecycleBin(new WindowInteropHelper(this).Handle))
+                .ShowAtCursor(item);
+            return;
+        }
+        var menu = new MacMenu()
+            .Item("Открыть", () => Navigate(path))
+            .Item("Открыть в новом окне", () => Finder.Open(path));
+        if (!Places.IsVirtual(path))
+        {
+            menu.Item("Показать в Проводнике Windows", () => ShellActions.Open("explorer.exe", $"\"{path}\""))
+                .Item("Открыть в Терминале", () => OpenTerminal(path));
+            if (favorite) menu.Separator().Item("Убрать из бокового меню", () => RemoveFavorite(path));
+            menu.Separator().Item("Свойства", () => FileOperations.ShowProperties(path));
+        }
+        menu.ShowAtCursor(item);
+    }
+
+    internal void AddFavorite(string path)
+    {
+        if (!Directory.Exists(path)) return;
+        var builtIn = DefaultFavorites().FirstOrDefault(f => Places.Same(f.Path, path));
+        if (builtIn.Path != null) X.HiddenFavorites.RemoveAll(h => Places.Same(h, path));
+        else if (!X.Favorites.Any(f => Places.Same(f, path))) X.Favorites.Add(path);
+        SettingsStore.SaveSoon();
+        Finder.RebuildSidebars();
+    }
+
+    internal void RemoveFavorite(string path)
+    {
+        X.Favorites.RemoveAll(f => Places.Same(f, path));
+        if (DefaultFavorites().Any(f => Places.Same(f.Path, path)) && !X.HiddenFavorites.Any(h => Places.Same(h, path)))
+            X.HiddenFavorites.Add(path);
+        SettingsStore.SaveSoon();
+        Finder.RebuildSidebars();
+    }
+
+    internal bool IsFavorite(string path) =>
+        X.Favorites.Any(f => Places.Same(f, path)) ||
+        (DefaultFavorites().Any(f => Places.Same(f.Path, path)) && !X.HiddenFavorites.Any(h => Places.Same(h, path)));
+
+    internal void RebuildSidebar() => BuildSidebar();
+
+    private void SidebarGrip_DragDelta(object sender, DragDeltaEventArgs e) =>
+        SidebarColumn.Width = new GridLength(Math.Clamp(SidebarColumn.ActualWidth + e.HorizontalChange, 150, 360));
+
+    private void SidebarGrip_DragCompleted(object sender, DragCompletedEventArgs e)
+    {
+        X.SidebarWidth = SidebarColumn.ActualWidth;
+        SettingsStore.SaveSoon();
+    }
+
+    // =====================================================================
+    //  Перейти к папке (Ctrl+L)
+    // =====================================================================
+
+    private void ShowGoTo()
+    {
+        GoToBar.Visibility = Visibility.Visible;
+        GoToText.Text = CurrentFolder == Places.Computer ? "" : CurrentFolder;
+        GoToText.Focus();
+        GoToText.SelectAll();
+    }
+
+    private void GoToText_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            GoToBar.Visibility = Visibility.Collapsed;
+            ContentHost.Focus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            string target = Environment.ExpandEnvironmentVariables(GoToText.Text.Trim().Trim('"'));
+            GoToBar.Visibility = Visibility.Collapsed;
+            ContentHost.Focus();
+            if (File.Exists(target)) Navigate(Path.GetDirectoryName(target)!, select: target);
+            else Navigate(target);
+        }
+    }
+
+    private void GoToText_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) =>
+        GoToBar.Visibility = Visibility.Collapsed;
+
+    // =====================================================================
+
+    private void Alert(string text) =>
+        MessageBox.Show(this, text, "Проводник", MessageBoxButton.OK, MessageBoxImage.Warning);
+}

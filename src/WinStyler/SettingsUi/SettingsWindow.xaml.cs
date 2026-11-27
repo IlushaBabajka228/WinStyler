@@ -194,11 +194,29 @@ public partial class SettingsWindow : Window
             .Build();
     }
 
-    private static FrameworkElement ExplorerPage() =>
-        new SettingsPage("Проводник", Changed)
-            .Card(c => c.Info("Свой Проводник в стиле Finder", "Скоро"))
-            .Hint("Модуль в разработке: боковая панель, вид «колонки», быстрый просмотр по пробелу.")
+    private static FrameworkElement ExplorerPage()
+    {
+        var x = S.Explorer;
+        return new SettingsPage("Проводник", Changed)
+            .Card(c => c
+                .Button("Проводник в стиле Finder", "Открыть", () => Modules.Finder.Finder.Open(),
+                    "Боковая панель, три вида (значки, список, колонки), быстрый просмотр по пробелу")
+                .Toggle("Открывать из Dock вместо Проводника Windows", () => x.ReplaceInDock, v => x.ReplaceInDock = v,
+                    "Иконка «Проводник» и закреплённые папки в Dock откроются здесь. Проводник Windows — в меню иконки."))
+            .Section("Вид")
+            .Card(c => c
+                .Picker("Вид по умолчанию", new[] { ("Значки", FinderView.Icons), ("Список", FinderView.List), ("Колонки", FinderView.Columns) },
+                    () => x.View, v => x.View = v)
+                .Picker("Новое окно открывает", new[] { ("Домашнюю папку", "home"), ("Рабочий стол", "desktop"), ("Загрузки", "downloads"), ("Документы", "documents"), ("Этот компьютер", "computer") },
+                    () => x.StartFolder, v => x.StartFolder = v)
+                .Toggle("Показывать расширения файлов", () => x.ShowExtensions, v => x.ShowExtensions = v)
+                .Toggle("Показывать скрытые файлы", () => x.ShowHidden, v => x.ShowHidden = v)
+                .Toggle("Папки — в начале списка", () => x.FoldersFirst, v => x.FoldersFirst = v))
+            .Hint("Пробел — быстрый просмотр. Enter — открыть, F2 — переименовать, Delete — в корзину. " +
+                  "Ctrl+1/2/3 — вид, Ctrl+F — поиск, Ctrl+L — перейти к папке, Ctrl+Shift+N — новая папка, " +
+                  "Alt+← / Alt+→ — назад и вперёд, Ctrl+Shift+. — скрытые файлы. Папку можно перетащить в боковую панель.")
             .Build();
+    }
 
     private static FrameworkElement AboutPage()
     {

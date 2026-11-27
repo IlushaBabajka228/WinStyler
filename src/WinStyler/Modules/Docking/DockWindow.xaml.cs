@@ -377,6 +377,8 @@ public partial class DockWindow : Window
                 windows.AddRange(g.Windows);
                 pids.AddRange(g.Pids);
             }
+            // Окна нашего Проводника принадлежат WinStyler, но в Dock показываем их на иконке "Проводника".
+            if (Finder.Finder.HandlesDockPath(entry.Path) && !Directory.Exists(entry.Path)) windows.AddRange(Finder.Finder.Handles);
             item.Windows = windows;
             item.Pids = pids;
             desired.Add(item);
@@ -923,6 +925,12 @@ public partial class DockWindow : Window
             case DockItemKind.Separator: return;
         }
 
+        if (Finder.Finder.HandlesDockPath(item.Path))
+        {
+            Finder.Finder.OpenDockPath(item.Path);
+            return;
+        }
+
         var windows = item.Windows.Where(NativeMethods.IsWindowVisible).ToList();
         if (windows.Count == 0)
         {
@@ -939,6 +947,11 @@ public partial class DockWindow : Window
 
     private void Launch(DockItem item, string? arguments = null)
     {
+        if (item.Kind == DockItemKind.App && Finder.Finder.HandlesDockPath(item.Path))
+        {
+            Finder.Finder.Open(Directory.Exists(item.Path) ? item.Path : null);
+            return;
+        }
         try
         {
             Process.Start(new ProcessStartInfo { FileName = item.Path, Arguments = arguments ?? item.Arguments ?? "", UseShellExecute = true });
@@ -1123,6 +1136,8 @@ public partial class DockWindow : Window
                 }
 
                 menu.Item(windows.Count > 0 ? "Новое окно" : "Открыть", () => Launch(item));
+                if (Finder.Finder.HandlesDockPath(item.Path))
+                    menu.Item("Проводник Windows", () => ShellActions.Open(Directory.Exists(item.Path) ? item.Path : "explorer.exe"));
                 menu.Item(item.IsPinned ? "Убрать из Dock" : "Оставить в Dock", () => { if (item.IsPinned) Unpin(item); else Pin(item); });
 
                 string file = item.Path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)

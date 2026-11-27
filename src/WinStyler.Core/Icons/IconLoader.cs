@@ -11,14 +11,20 @@ public static class IconLoader
     private static readonly Guid IID_IShellItemImageFactory = new("bcc18b79-ba16-442f-80c4-8a59c30c463b");
     private static readonly Dictionary<string, BitmapSource?> SmallCache = new(StringComparer.OrdinalIgnoreCase);
 
-    public static BitmapSource? Load(string path, int size = 256)
+    public static BitmapSource? Load(string path, int size = 256) => Load(path, size, SIIGBF.IconOnly | SIIGBF.BiggerSizeOk);
+
+    /// <summary>Миниатюра содержимого (картинка, кадр видео, страница PDF), а если её нет — иконка.</summary>
+    public static BitmapSource? LoadThumbnail(string path, int size) => Load(path, size, SIIGBF.BiggerSizeOk);
+
+    private static BitmapSource? Load(string path, int size, SIIGBF flags)
     {
         IntPtr hBitmap = IntPtr.Zero;
+        IShellItemImageFactory? factory = null;
         try
         {
             var iid = IID_IShellItemImageFactory;
-            NativeMethods.SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out var factory);
-            factory.GetImage(new NativeMethods.SIZE { cx = size, cy = size }, SIIGBF.IconOnly | SIIGBF.BiggerSizeOk, out hBitmap);
+            NativeMethods.SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out factory);
+            factory.GetImage(new NativeMethods.SIZE { cx = size, cy = size }, flags, out hBitmap);
             return ToBitmapSource(hBitmap);
         }
         catch
@@ -28,6 +34,8 @@ public static class IconLoader
         finally
         {
             if (hBitmap != IntPtr.Zero) NativeMethods.DeleteObject(hBitmap);
+            // Проводник может запросить тысячи иконок — освобождаем COM-объекты сразу, не дожидаясь сборщика мусора.
+            if (factory != null) Marshal.ReleaseComObject(factory);
         }
     }
 

@@ -15,40 +15,6 @@
                       UseAeroCaptionButtons="False" CornerRadius="0"/>
     </WindowChrome.WindowChrome>
 
-    <Window.Resources>
-        <!-- Кнопки-"светофор" macOS -->
-        <Style x:Key="TrafficLight" TargetType="Button">
-            <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
-            <Setter Property="Focusable" Value="False"/>
-            <Setter Property="Width" Value="12"/>
-            <Setter Property="Height" Value="12"/>
-            <Setter Property="Margin" Value="0,0,8,0"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Grid Width="12" Height="12">
-                            <Ellipse Fill="{TemplateBinding Background}" Stroke="#26000000" StrokeThickness="0.5"/>
-                            <!-- Глиф рисуется в той же сетке 12×12 — строго по центру кружка -->
-                            <Path x:Name="Glyph" Width="12" Height="12" Stretch="None"
-                                  HorizontalAlignment="Left" VerticalAlignment="Top"
-                                  Data="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"
-                                  Stroke="#8C000000" StrokeThickness="1.25"
-                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0"/>
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <DataTrigger Binding="{Binding IsMouseOver, ElementName=Lights}" Value="True">
-                                <Setter TargetName="Glyph" Property="Opacity" Value="1"/>
-                            </DataTrigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter Property="Opacity" Value="0.75"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-    </Window.Resources>
-
     <Grid x:Name="Root">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="240"/>
