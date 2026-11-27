@@ -36,6 +36,7 @@ public static class Shell
 
         _dock = new DockWindow();
         _dock.Show();
+        Modules.Actions.HotkeyService.Apply();
 
         SettingsStore.Changed += ApplyAll;
         ThemeManager.SystemThemeChanged += SettingsStore.NotifyChanged;
@@ -58,6 +59,7 @@ public static class Shell
         TaskbarService.ApplySettings();
         _menuBar?.ApplySettings();
         _dock?.ApplySettings();
+        Modules.Actions.HotkeyService.Apply();
     }
 
     public static void OpenSettings(string? page = null)

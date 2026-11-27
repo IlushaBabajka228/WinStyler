@@ -144,6 +144,7 @@ public sealed class AppBar
     private const uint ABM_NEW = 0, ABM_REMOVE = 1, ABM_QUERYPOS = 2, ABM_SETPOS = 3;
     public const uint ABE_LEFT = 0, ABE_TOP = 1, ABE_RIGHT = 2, ABE_BOTTOM = 3;
     public const int ABN_POSCHANGED = 1;
+    public const int ABN_FULLSCREENAPP = 2;
 
     private IntPtr _hwnd;
     private uint _callback;

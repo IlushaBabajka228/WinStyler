@@ -86,7 +86,8 @@ public static class FileOperations
     }
 
     /// <summary>Стандартное окно "Свойства".</summary>
-    public static void ShowProperties(string path) => SHObjectProperties(IntPtr.Zero, 2 /* SHOP_FILEPATH */, path, null);
+    /// <summary>Окно «Свойства»; page — название вкладки, которую открыть (например, «Доступ»).</summary>
+    public static void ShowProperties(string path, string? page = null) => SHObjectProperties(IntPtr.Zero, 2 /* SHOP_FILEPATH */, path, page);
 
     /// <summary>Стандартное окно "Открыть с помощью".</summary>
     public static void OpenWith(string path)

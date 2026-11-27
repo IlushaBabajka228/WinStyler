@@ -61,7 +61,7 @@ public sealed class SettingsPage
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
     };
 
-    internal static T Res<T>(string key) => (T)Application.Current.FindResource(key);
+    public static T Res<T>(string key) => (T)Application.Current.FindResource(key);
 }
 
 public sealed class CardBuilder

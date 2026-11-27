@@ -450,6 +450,10 @@ public partial class FinderWindow
             if (QuickActions.IsZip(f.Path))
                 yield return ("", "Распаковать", () => RunQuick(() => QuickActions.Extract(f.Path)));
         }
+        if (ConvertibleFiles(sel) is { } conv)
+            yield return ("\uE8AB", "Конвертировать", () => ShowConvertMenu(conv));
+        if (files.Count > 1 && files.All(x => Converter.IsImage(x.Path)))
+            yield return ("\uEA90", "Объединить в PDF", () => RunQuick(() => Converter.ImagesToPdf(files.Select(x => x.Path).ToList())));
         yield return ("", "Сжать в ZIP", () => RunQuick(() => QuickActions.Compress(files.Select(x => x.Path).ToList())));
         if (files.Count > 1 && !IsSearching)
             yield return ("", "Переименовать…", () => BatchRename(files));

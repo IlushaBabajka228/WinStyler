@@ -43,6 +43,7 @@ public sealed class QuickLookWindow : Window
     private MediaElement? _media;
     private FileEntry? _entry;
     private int _token;
+    private QuickLookFolder? _folderView;
 
     static QuickLookWindow() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
@@ -81,6 +82,14 @@ public sealed class QuickLookWindow : Window
         _openButton.Click += (_, _) =>
         {
             if (_entry == null) return;
+            if (_entry.IsFolder)
+            {
+                // Папку — открываем прямо здесь, в Проводнике.
+                var target = _entry.Path;
+                Close();
+                _owner.Navigate(target);
+                return;
+            }
             try { Process.Start(new ProcessStartInfo(_entry.Path) { UseShellExecute = true }); } catch { /* ignore */ }
             Close();
         };
@@ -121,6 +130,7 @@ public sealed class QuickLookWindow : Window
         };
         PreviewKeyDown += OnKey;
         Closed += (_, _) => StopMedia();
+        Closed += (_, _) => _folderView?.Cancel();
     }
 
     private void OnKey(object sender, KeyEventArgs e)
@@ -148,12 +158,14 @@ public sealed class QuickLookWindow : Window
         _entry = entry;
         int token = ++_token;
         StopMedia();
+        _folderView?.Cancel();
+        _folderView = null;
         _title.Text = entry.Name;
         _subtitle.Text = entry.IsFolder ? entry.Kind : $"{entry.Kind} — {entry.SizeText}";
-        _openButton.Visibility = entry.IsFolder ? Visibility.Collapsed : Visibility.Visible;
+        _openButton.Visibility = entry.IsTrashed ? Visibility.Collapsed : Visibility.Visible;
 
         string ext = entry.Extension;
-        if (entry.IsFolder) ShowInfo(entry, token);
+        if (entry.IsFolder) _body.Content = _folderView = new QuickLookFolder(entry, _owner, Close);
         else if (ImageExt.Contains(ext)) ShowImage(entry, token);
         else if (MediaExt.Contains(ext)) ShowMedia(entry, token);
         else if (TextExt.Contains(ext) || (ext.Length == 0 && entry.Size is >= 0 and < 2_000_000)) ShowText(entry, token);

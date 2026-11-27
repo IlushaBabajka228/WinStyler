@@ -217,7 +217,7 @@ public partial class FinderWindow
 
     private void BeginRename(FileEntry entry)
     {
-        if (entry.IsDrive) return;
+        if (entry.IsDrive || entry.IsTrashed) return;
         CommitRename();
         if (!entry.IsSelected) SelectOnly(entry);
         ScrollIntoView(entry);
@@ -342,6 +342,11 @@ public partial class FinderWindow
 
     private async void TrashSelection()
     {
+        if (InTrash)
+        {
+            DeleteForever();
+            return;
+        }
         var sel = Selected.Where(e => !e.IsDrive).ToList();
         if (sel.Count == 0) return;
         _selectIndexAfterLoad = Pane.IndexOf(sel[0]);
@@ -352,6 +357,7 @@ public partial class FinderWindow
             ShowItems();
         }
         else Refresh();
+        Finder.RefreshTrash();
     }
 
     // =====================================================================
@@ -459,6 +465,8 @@ public partial class FinderWindow
         if (sel.Count == 0) return;
         var e = sel[0];
         bool one = sel.Count == 1, folder = one && e.IsFolder;
+        if (InTrash) { ShowTrashItemMenu(); return; }
+        if (one && e.IsDrive) { ShowDriveMenu(e); return; }
 
         var m = new MacMenu();
         m.Item("Открыть", () => OpenSelection(), "Enter");
@@ -478,7 +486,7 @@ public partial class FinderWindow
         if (quick.Count > 0)
         {
             m.Separator().Header("Быстрые действия");
-            foreach (var (_, title, act) in quick) m.Item(title, act);
+            foreach (var (_, title, act) in quick) m.Item(title, act, title == "Конвертировать" ? "›" : null);
         }
         var taggable = sel.Where(s => !s.IsDrive && !Places.IsVirtual(s.Path)).Select(s => s.Path).ToList();
         if (taggable.Count > 0)
@@ -498,6 +506,15 @@ public partial class FinderWindow
         if ((IsSearching || Places.IsVirtual(_path)) && one && !e.IsDrive) m.Item("Показать папку с файлом", () => Navigate(Path.GetDirectoryName(e.Path)!, select: e.Path));
         if (one) m.Item("Показать в Проводнике Windows", () => ShowInWindowsExplorer(e));
         if (one) m.Item("Свойства", () => FileOperations.ShowProperties(e.Path), "Alt+Enter");
+        // Всё остальное из меню Windows (архиваторы, Git, Defender, «Отправить»…) — отдельным меню.
+        var shellPaths = sel.Where(s => !Places.IsVirtual(s.Path)).Select(s => s.Path).ToList();
+        if (shellPaths.Count > 0)
+            m.Item("Другие параметры", () =>
+            {
+                var more = new MacMenu();
+                AddShellEntries(more, ShellEntries(shellPaths));
+                if (!more.IsEmpty) more.ShowAtCursor(ContentHost);
+            }, "›");
         if (!e.IsDrive)
         {
             m.Separator();
@@ -541,6 +558,7 @@ public partial class FinderWindow
         }
         else m.Item("Открыть в Проводнике Windows", () => ShellActions.Open("explorer.exe", "shell:MyComputerFolder"));
         m.Item("Обновить", Refresh, "F5");
+        if (dir == Places.Trash) m.Separator().Item("Очистить Корзину…", EmptyTrash, enabled: _items.Count > 0);
 
         if (anchor != null) m.ShowBelow(anchor, 6, alignRight: true);
         else m.ShowAtCursor(ContentHost);
@@ -610,7 +628,12 @@ public partial class FinderWindow
 
     private static DragDropEffects DropEffectFor(DragEventArgs e, string targetDir)
     {
-        if (targetDir == "trash" || Places.IsVirtual(targetDir) || e.Data.GetData(DataFormats.FileDrop) is not string[] files || files.Length == 0)
+        // На «Корзину» — удалить (кроме того, что уже лежит в корзине).
+        if (targetDir == Places.Trash)
+            return e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } t &&
+                   !t.Any(f => f.Contains(@"\$Recycle.Bin\", StringComparison.OrdinalIgnoreCase))
+                ? DragDropEffects.Move : DragDropEffects.None;
+        if (Places.IsVirtual(targetDir) ||e.Data.GetData(DataFormats.FileDrop) is not string[] files || files.Length == 0)
             return DragDropEffects.None;
         // В саму себя, внутрь себя или туда же, где лежат, — нельзя.
         foreach (var f in files)
@@ -635,6 +658,11 @@ public partial class FinderWindow
 
     private async void DropFiles(DragEventArgs e, string targetDir)
     {
+        if (targetDir == Places.Trash)
+        {
+            if (e.Data.GetData(DataFormats.FileDrop) is string[] trash) DropToTrash(trash);
+            return;
+        }
         var effect = DropEffectFor(e, targetDir);
         if (effect == DragDropEffects.None || e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
         e.Effects = effect;

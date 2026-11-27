@@ -60,7 +60,10 @@ public sealed class MacMenu : Window
         _chrome.SetResourceReference(Border.BackgroundProperty, "Glass.MenuTint");
         Content = _chrome;
 
-        Deactivated += (_, _) => CloseMenu();
+        // Закрываемся не прямо во время смены активного окна, а сразу после неё:
+        // уничтожение окна посреди переключения заставляет Windows вывести наверх
+        // постороннюю программу (клик по пустому месту Проводника «прятал» Проводник).
+        Deactivated += (_, _) => Dispatcher.BeginInvoke(CloseMenu, DispatcherPriority.Input);
         Closed += (_, _) => Account();
         PreviewKeyDown += OnKey;
     }
@@ -193,7 +196,8 @@ public sealed class MacMenu : Window
 
     private void ShowAt(FrameworkElement anchor, double x, double y)
     {
-        if (_rows.Count == 0) return;
+        // Пусто — нет ни пунктов, ни своих элементов (например, только палитра цветов — это не пусто).
+        if (_rows.Count == 0 && !_panel.Children.OfType<FrameworkElement>().Any(c => c is not Border { Tag: "sep" } && c is not TextBlock)) return;
         while (_panel.Children.Count > 0 && _panel.Children[^1] is Border { Tag: "sep" })
             _panel.Children.RemoveAt(_panel.Children.Count - 1);
         var size = Measure();
@@ -293,9 +297,29 @@ public sealed class MacMenu : Window
     public void CloseMenu()
     {
         if (_closed) return;
+        var owner = Owner;
+        bool wasActive = IsActive;
         Account();
         Close();
+        // Меню из окна (Проводник, настройки): если закрыли пунктом / Esc или кликнули
+        // по самому этому окну — оно должно остаться наверху, а не уступить место окну сзади.
+        if (owner is { IsVisible: true } && (wasActive || IsUnderCursor(owner)))
+            owner.Activate();
     }
+
+    /// <summary>Курсор сейчас над этим окном (а не над другим, которое его перекрывает).</summary>
+    private static bool IsUnderCursor(Window w)
+    {
+        var hwnd = new WindowInteropHelper(w).Handle;
+        if (hwnd == IntPtr.Zero || !NativeMethods.GetCursorPos(out var p)) return false;
+        return GetAncestor(WindowFromPoint(p), 2 /* GA_ROOT */) == hwnd;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr WindowFromPoint(NativeMethods.POINT p);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
 
     private void Account()
     {

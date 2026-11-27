@@ -18,6 +18,7 @@
             Background="{DynamicResource Glass.BarTint}"
             BorderBrush="{DynamicResource Glass.Separator}"
             BorderThickness="0,0,0,1">
+        <Border x:Name="BarOverlay">
         <DockPanel LastChildFill="False" Margin="8,0">
 
             <!-- ===== Слева: логотип и активная программа ===== -->
@@ -47,6 +48,10 @@
 
             <!-- ===== Справа: статусы ===== -->
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+
+                <!-- Свои кнопки и виджеты (собираются в коде) -->
+                <StackPanel x:Name="ActionsPanel" Orientation="Horizontal"/>
+                <StackPanel x:Name="WidgetsPanel" Orientation="Horizontal"/>
 
                 <!-- Запущенные программы (как "стрелочка" трея в Windows) -->
                 <Button x:Name="AppsButton" Style="{StaticResource MenuBarItem}" Click="Apps_Click" ToolTip="Запущенные программы">
@@ -99,5 +104,6 @@
                 </Button>
             </StackPanel>
         </DockPanel>
+        </Border>
     </Border>
 </Window>

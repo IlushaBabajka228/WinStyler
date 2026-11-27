@@ -14,6 +14,10 @@ public sealed class FileEntry : INotifyPropertyChanged
     public bool IsFolder { get; init; }
     public bool IsDrive { get; init; }
     public bool IsHidden { get; init; }
+
+    /// <summary>Для объектов в Корзине — откуда удалён (полный путь), иначе null.</summary>
+    public string? RestorePath { get; init; }
+    public bool IsTrashed => RestorePath != null;
     private long _size = -1;
 
     /// <summary>Размер файла; у папки — -1, пока не посчитан в фоне.</summary>
@@ -54,6 +58,9 @@ public sealed class FileEntry : INotifyPropertyChanged
     public string ModifiedText => FileOperations.FormatDate(Modified);
     public string SizeText => IsDrive ? Extra ?? "—" : IsFolder && Size < 0 ? "—" : FileOperations.FormatSize(Size);
     public string Kind => IsDrive ? "Диск" : IsFolder ? "Папка" : FileOperations.TypeName(Extension);
+
+    /// <summary>Последняя колонка списка: тип, а в Корзине — откуда удалён.</summary>
+    public string KindColumn => IsTrashed ? Extra ?? "" : Kind;
 
     /// <summary>Подпись под значком: для дисков — свободное место.</summary>
     public string Subtitle => IsDrive ? Extra ?? "" : "";

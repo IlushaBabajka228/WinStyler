@@ -119,6 +119,8 @@ public partial class DockWindow : Window
             return new IntPtr(3 /* MA_NOACTIVATE */);
         }
         if (_appBar.IsCallback(msg) && wParam.ToInt32() == AppBar.ABN_POSCHANGED) _appBar.Reposition();
+        // Windows сама сообщает об открытии/закрытии полноэкранного окна — реагируем сразу.
+        if (_appBar.IsCallback(msg) && wParam.ToInt32() == AppBar.ABN_FULLSCREENAPP) Dispatcher.BeginInvoke(WindowWatcher.RefreshFullscreen);
         return IntPtr.Zero;
     }
 
@@ -199,9 +201,11 @@ public partial class DockWindow : Window
                 break;
         }
 
-        double radius = Math.Round(PlateThickness * 0.3);
+        var st = D.Style;
+        double radius = Math.Round(st.Corner >= 0 ? PlateThickness * 0.5 * Math.Clamp(st.Corner, 0, 1) : PlateThickness * 0.3);
         Plate.CornerRadius = new CornerRadius(radius);
         PlateShine.CornerRadius = new CornerRadius(Math.Max(0, radius - 1));
+        ApplyStyle();
         Plate.Width = double.NaN;
         Plate.Height = double.NaN;
         switch (pos)
@@ -240,6 +244,41 @@ public partial class DockWindow : Window
                 Items.Margin = new Thickness(0, PlatePadding, PlatePadding, PlatePadding);
                 break;
         }
+    }
+
+    private bool _blur = true;
+
+    /// <summary>Свой стиль подложки: цвет, градиент, картинка, рамка, свечение.</summary>
+    private void ApplyStyle()
+    {
+        var look = SurfacePainter.Paint(D.Style, ThemeManager.DockTint, ThemeManager.DockAlpha);
+        _blur = look.Blur;
+        Plate.Background = look.Base;
+        PlateShine.Background = look.Overlay;
+        if (look.BorderBrush != null)
+        {
+            Plate.BorderBrush = look.BorderBrush;
+            Plate.BorderThickness = new Thickness(look.BorderWidth);
+            PlateShine.BorderThickness = new Thickness(0);
+        }
+        else
+        {
+            Plate.SetResourceReference(Border.BorderBrushProperty, "Glass.Outline");
+            Plate.BorderThickness = new Thickness(1);
+            PlateShine.BorderThickness = new Thickness(1);
+        }
+        Plate.Effect = look.GlowColor is Color g
+            ? new System.Windows.Media.Effects.DropShadowEffect { Color = g, BlurRadius = 26, ShadowDepth = 0, Opacity = 0.85, RenderingBias = System.Windows.Media.Effects.RenderingBias.Performance }
+            : null;
+        // Подписи над иконками — шрифт и цвет из раздела "Текст".
+        var st = D.Style;
+        if (string.IsNullOrWhiteSpace(st.FontFamily)) LabelText.SetResourceReference(TextBlock.FontFamilyProperty, "UiFont");
+        else LabelText.FontFamily = new FontFamily(st.FontFamily + ", Segoe UI");
+        LabelText.FontSize = Math.Round(13 * Math.Clamp(st.FontScale, 0.8, 1.4), 1);
+        LabelText.FontWeight = st.FontWeight switch { "Medium" => FontWeights.Medium, "SemiBold" => FontWeights.SemiBold, "Bold" => FontWeights.Bold, _ => FontWeights.Normal };
+        if (st.TextMode != TextMode.Auto && look.TextColor is Color tc) LabelText.Foreground = new SolidColorBrush(tc);
+        else LabelText.SetResourceReference(TextBlock.ForegroundProperty, "Glass.Text");
+        UpdateGlass();
     }
 
     private void PositionWindow()
@@ -686,7 +725,7 @@ public partial class DockWindow : Window
     /// <summary>Ставим стекло ровно под подложку Dock.</summary>
     private void UpdateGlass()
     {
-        if (!A.Glass || Plate.ActualWidth <= 0 || !IsLoaded)
+        if (!_blur || Plate.ActualWidth <= 0 || !IsLoaded)
         {
             _glass.SetShown(false);
             return;
@@ -921,7 +960,7 @@ public partial class DockWindow : Window
         switch (item.Kind)
         {
             case DockItemKind.Start: ShellActions.OpenStartMenu(); return;
-            case DockItemKind.Trash: Launch(item); return;
+            case DockItemKind.Trash: OpenTrash(item); return;
             case DockItemKind.Separator: return;
         }
 
@@ -943,6 +982,13 @@ public partial class DockWindow : Window
         if (idx < 0) ShellActions.FocusWindow(windows[0]);
         else if (windows.Count > 1) ShellActions.FocusWindow(windows[(idx + 1) % windows.Count]);
         else ShellActions.Minimize(fg);
+    }
+
+    /// <summary>Корзина из Dock: в нашем Проводнике (если он заменяет системный), иначе — как раньше.</summary>
+    private void OpenTrash(DockItem item)
+    {
+        if (SettingsStore.Current.Explorer.ReplaceInDock) Finder.Finder.OpenTrash();
+        else Launch(item);
     }
 
     private void Launch(DockItem item, string? arguments = null)
@@ -1113,9 +1159,15 @@ public partial class DockWindow : Window
                 break;
 
             case DockItemKind.Trash:
-                menu.Item("Открыть", () => Launch(item))
+                menu.Item("Открыть", () => OpenTrash(item))
                     .Separator()
-                    .Item("Очистить корзину", () => { ShellActions.EmptyRecycleBin(_hwnd); item.Icon = LoadIcon(item); });
+                    .Item("Очистить корзину…", () =>
+                    {
+                        if (RecycleBin.IsEmpty() || !MacDialog.Confirm(null, "Удалить всё из Корзины навсегда?", "Это действие нельзя отменить.", "Очистить", destructive: true)) return;
+                        RecycleBin.Empty();
+                        item.Icon = LoadIcon(item);
+                        Finder.Finder.RefreshTrash();
+                    });
                 break;
 
             default:

@@ -36,6 +36,27 @@ public static class Finder
         return w;
     }
 
+    /// <summary>Переоткрыть окна на тех же местах и папках (сменился режим прозрачности окна).</summary>
+    public static void ReopenAll()
+    {
+        var transparent = SettingsStore.Current.Explorer.Style.Mode == SurfaceMode.Transparent;
+        foreach (var old in _windows.Where(w => w.Layered != transparent).ToList())
+        {
+            var w = new FinderWindow(old.CurrentFolder, restorePlacement: false)
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = old.RestoreBounds.Left, Top = old.RestoreBounds.Top,
+                Width = old.RestoreBounds.Width, Height = old.RestoreBounds.Height,
+            };
+            bool max = old.WindowState == WindowState.Maximized;
+            _windows.Add(w);
+            w.Closed += (_, _) => _windows.Remove(w);
+            old.Close();
+            w.Show();
+            if (max) w.WindowState = WindowState.Maximized;
+        }
+    }
+
     /// <summary>Клик по "Проводнику" в Dock: нет окон — открыть, есть — показать (или переключить на следующее).</summary>
     public static void ActivateFromDock()
     {
@@ -60,6 +81,24 @@ public static class Finder
     public static void RefreshAll()
     {
         foreach (var w in _windows) w.Reload();
+    }
+
+    /// <summary>Содержимое корзины изменилось — обновить окна, где она открыта.</summary>
+    public static void RefreshTrash()
+    {
+        foreach (var w in _windows) w.ReloadIfTrash();
+    }
+
+    /// <summary>Открыть Корзину (из Dock): уже открытое окно с ней — показать, иначе новое.</summary>
+    public static void OpenTrash()
+    {
+        if (_windows.FirstOrDefault(w => w.ShowsTrash) is { } w)
+        {
+            if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
+            w.Activate();
+            w.ReloadIfTrash();
+        }
+        else Open(Places.Trash);
     }
 
     public static void RebuildSidebars()

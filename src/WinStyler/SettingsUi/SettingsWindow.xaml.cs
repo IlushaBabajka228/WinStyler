@@ -26,6 +26,7 @@ public partial class SettingsWindow : Window
         _pages = new()
         {
             new("appearance", "", "#8E8E93", "Оформление", AppearancePage),
+            new("style", "\uE790", "#FF375F", "Стиль", () => new StylePage()),
             new("dock", "", "#0A84FF", "Dock", DockPage),
             new("menubar", "", "#5E5CE6", "Строка меню", MenuBarPage),
             new("taskbar", "", "#30B0C7", "Панель задач", TaskbarPage),
@@ -180,6 +181,16 @@ public partial class SettingsWindow : Window
                 .Toggle("Сеть (Wi-Fi / Ethernet)", () => m.ShowNetwork, v => m.ShowNetwork = v)
                 .Toggle("Звук", () => m.ShowVolume, v => m.ShowVolume = v)
                 .Toggle("Аккумулятор", () => m.ShowBattery, v => m.ShowBattery = v, "Только на ноутбуках"))
+            .Section("Виджеты")
+            .Card(c => c
+                .Toggle("Сейчас играет", () => m.WidgetNowPlaying, v => m.WidgetNowPlaying = v, "Трек из Spotify, браузера, плеера — клик открывает управление")
+                .Toggle("Загрузка процессора", () => m.WidgetCpu, v => m.WidgetCpu = v)
+                .Toggle("Занятая память", () => m.WidgetRam, v => m.WidgetRam = v)
+                .Toggle("Скорость сети", () => m.WidgetNetSpeed, v => m.WidgetNetSpeed = v)
+                .Toggle("Свободно на диске C:", () => m.WidgetDisk, v => m.WidgetDisk = v))
+            .Section("Свои кнопки и бинды")
+            .Custom(new ActionsList())
+            .Hint("Кнопка появится в строке меню слева от виджетов. Горячая клавиша работает в любой программе, даже если строка меню выключена.")
             .Build();
     }
 

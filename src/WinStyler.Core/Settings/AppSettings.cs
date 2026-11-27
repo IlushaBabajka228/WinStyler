@@ -8,6 +8,66 @@ public enum IconStyle { MacOS, Windows }
 public enum IconTone { Auto, Light, Dark }
 public enum DockPosition { Left, Bottom, Right }
 
+/// <summary>Чем залит фон панели (Dock, строки меню, Проводника).</summary>
+public enum SurfaceMode { Default, Glass, Solid, Gradient, Image, Wallpaper, Transparent }
+public enum BorderMode { Default, None, Accent, Custom }
+public enum TextMode { Auto, Light, Dark, Custom }
+
+/// <summary>Оформление одной панели: фон, картинка, рамка.</summary>
+public sealed class SurfaceStyle
+{
+    public SurfaceMode Mode { get; set; } = SurfaceMode.Default;
+    public string Color1 { get; set; } = "#1E2A4A";
+    public string Color2 { get; set; } = "#6A3FA0";
+    public double GradientAngle { get; set; } = 135;
+    /// <summary>Насколько плотный цвет/градиент (меньше — сквозь него видно стекло).</summary>
+    public double Opacity { get; set; } = 0.85;
+    /// <summary>Режим "Прозрачный": 0 — плотная подложка, 1 — совсем прозрачная (без размытия).</summary>
+    public double Transparency { get; set; } = 0.75;
+
+    public string? ImagePath { get; set; }
+    /// <summary>Видимость картинки 0..1.</summary>
+    public double ImageOpacity { get; set; } = 0.8;
+    /// <summary>Размытие картинки 0..1.</summary>
+    public double ImageBlur { get; set; } = 0.25;
+    /// <summary>Слой цвета темы поверх картинки — для читаемости текста, 0..1.</summary>
+    public double Tint { get; set; } = 0.35;
+
+    public BorderMode Border { get; set; } = BorderMode.Default;
+    public string BorderColor { get; set; } = "#FFFFFF";
+    public double BorderWidth { get; set; } = 1;
+    /// <summary>Мягкое цветное свечение вокруг (Dock).</summary>
+    public bool Glow { get; set; }
+    /// <summary>Скругление углов 0..1 (Dock), -1 — как по умолчанию.</summary>
+    public double Corner { get; set; } = -1;
+
+    // ----- Текст -----
+    public TextMode TextMode { get; set; } = TextMode.Auto;
+    public string TextColor { get; set; } = "#FFFFFF";
+    /// <summary>Шрифт (пусто — как в системе).</summary>
+    public string FontFamily { get; set; } = "";
+    /// <summary>Размер текста относительно обычного (1 — как есть).</summary>
+    public double FontScale { get; set; } = 1;
+    /// <summary>Normal, Medium, SemiBold, Bold.</summary>
+    public string FontWeight { get; set; } = "Normal";
+
+    public SurfaceStyle Clone() => (SurfaceStyle)MemberwiseClone();
+}
+
+/// <summary>Что делает своя кнопка / горячая клавиша.</summary>
+public sealed class CustomAction
+{
+    public string Title { get; set; } = "";
+    /// <summary>Текст или эмодзи на кнопке в строке меню.</summary>
+    public string Label { get; set; } = "";
+    /// <summary>Файл, программа, папка, ссылка или команда.</summary>
+    public string Target { get; set; } = "";
+    public string? Arguments { get; set; }
+    /// <summary>Горячая клавиша, например "Ctrl+Alt+T" (пусто — нет).</summary>
+    public string Hotkey { get; set; } = "";
+    public bool ShowInMenuBar { get; set; } = true;
+}
+
 /// <summary>
 /// Все настройки WinStyler. Каждый модуль (Dock, строка меню, в будущем Проводник и т.д.)
 /// хранит свой раздел. Файл: %APPDATA%\WinStyler\settings.json
@@ -63,6 +123,8 @@ public sealed class DockSettings
 
     /// <summary>Свои иконки: путь приложения (в нижнем регистре) → путь к картинке.</summary>
     public Dictionary<string, string> CustomIcons { get; set; } = new();
+
+    public SurfaceStyle Style { get; set; } = new();
 }
 
 public sealed class MenuBarSettings
@@ -79,6 +141,18 @@ public sealed class MenuBarSettings
     public bool ShowBattery { get; set; } = true;
     public bool ShowKeyboardLayout { get; set; } = true;
     public bool ShowAppsPanel { get; set; } = true;
+
+    // ----- Виджеты -----
+    public bool WidgetNowPlaying { get; set; } = true;
+    public bool WidgetCpu { get; set; }
+    public bool WidgetRam { get; set; }
+    public bool WidgetNetSpeed { get; set; }
+    public bool WidgetDisk { get; set; }
+
+    /// <summary>Свои кнопки и горячие клавиши.</summary>
+    public List<CustomAction> Actions { get; set; } = new();
+
+    public SurfaceStyle Style { get; set; } = new();
 }
 
 public sealed class WindowsSettings
@@ -138,6 +212,8 @@ public sealed class ExplorerSettings
     public double WindowWidth { get; set; } = 1080;
     public double WindowHeight { get; set; } = 680;
     public bool WindowMaximized { get; set; }
+
+    public SurfaceStyle Style { get; set; } = new();
 }
 
 public enum FinderView { Icons, List, Columns }

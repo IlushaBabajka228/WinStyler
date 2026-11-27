@@ -228,7 +228,13 @@ public sealed class WindowTracker
 
         string cls = NativeMethods.GetClass(fg);
         if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd") return false;
-        if (NativeMethods.IsZoomed(fg)) return false;
+        // Игры в эксклюзивном полноэкранном режиме (Direct3D) и режим презентации.
+        if (NativeMethods.SHQueryUserNotificationState(out int quns) == 0 && quns is 3 or 4) return true;
+
+        // Браузер в полноэкранном режиме остаётся «развёрнутым» (IsZoomed = true), но теряет заголовок.
+        // Обычное развёрнутое окно заголовок сохраняет — его полноэкранным не считаем.
+        long style = NativeMethods.GetWindowLongPtr(fg, -16 /* GWL_STYLE */).ToInt64();
+        if ((style & 0x00C00000 /* WS_CAPTION */) == 0x00C00000 && NativeMethods.IsZoomed(fg)) return false;
 
         if (!NativeMethods.GetWindowRect(fg, out var r)) return false;
         var mon = NativeMethods.MonitorFromWindow(fg, 2);
@@ -261,7 +267,26 @@ public static class WindowWatcher
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
         _timer.Tick += (_, _) => Refresh();
         _timer.Start();
+        // Полноэкранный режим проверяем чаще: проверка дешёвая, а строка меню поверх видео заметна сразу.
+        _fsTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _fsTimer.Tick += (_, _) => RefreshFullscreen();
+        _fsTimer.Start();
         Refresh();
+    }
+
+    private static DispatcherTimer? _fsTimer;
+
+    /// <summary>Перепроверить, не открыто ли полноэкранное окно (видео, игра).</summary>
+    public static void RefreshFullscreen()
+    {
+        bool fs;
+        try { fs = WindowTracker.IsForegroundFullscreen(); }
+        catch { return; }
+        if (fs != FullscreenActive)
+        {
+            FullscreenActive = fs;
+            FullscreenChanged?.Invoke();
+        }
     }
 
     public static void Refresh()
@@ -269,12 +294,7 @@ public static class WindowWatcher
         try { Groups = Tracker.Scan(); }
         catch { /* в следующий раз */ }
 
-        bool fs = WindowTracker.IsForegroundFullscreen();
-        if (fs != FullscreenActive)
-        {
-            FullscreenActive = fs;
-            FullscreenChanged?.Invoke();
-        }
+        RefreshFullscreen();
         Updated?.Invoke();
     }
 }

@@ -18,6 +18,14 @@ public static class ThemeManager
     public static bool IsDark { get; private set; } = true;
     public static Color Accent { get; private set; } = Color.FromRgb(0x0A, 0x84, 0xFF);
 
+    // Подложки панелей "как есть" — от них отталкиваются свои стили (SurfacePainter).
+    public static Color BarTint { get; private set; }
+    public static double BarAlpha { get; private set; } = 1;
+    public static Color DockTint { get; private set; }
+    public static double DockAlpha { get; private set; } = 1;
+    public static Color SidebarTint { get; private set; }
+    public static Color ContentTint { get; private set; }
+
     /// <summary>Тёмные ли сейчас иконки (с учётом "Авто").</summary>
     public static bool DarkIcons => SettingsStore.Current.Appearance.IconTone switch
     {
@@ -69,6 +77,10 @@ public static class ThemeManager
         double dockAlpha = a.Glass ? 0.85 - 0.6 * t : 0.97 - 0.55 * t;
 
         var tintBase = d ? Color.FromRgb(0x24, 0x24, 0x28) : Color.FromRgb(0xF4, 0xF4, 0xF7);
+        BarTint = tintBase; BarAlpha = barAlpha;
+        DockTint = d ? Color.FromRgb(0x1E, 0x1E, 0x22) : Color.FromRgb(0xF2, 0xF2, 0xF6); DockAlpha = dockAlpha;
+        SidebarTint = d ? Color.FromRgb(0x1C, 0x1C, 0x1F) : Color.FromRgb(0xEC, 0xEC, 0xF0);
+        ContentTint = d ? Color.FromRgb(0x1E, 0x1E, 0x20) : Colors.White;
         Set(r, "Glass.BarTint", WithAlpha(tintBase, barAlpha));
         Set(r, "Glass.FlyoutTint", WithAlpha(d ? Color.FromRgb(0x2A, 0x2A, 0x2E) : Color.FromRgb(0xF6, 0xF6, 0xF8), flyoutAlpha));
         Set(r, "Glass.DockTint", WithAlpha(d ? Color.FromRgb(0x1E, 0x1E, 0x22) : Color.FromRgb(0xF2, 0xF2, 0xF6), dockAlpha));

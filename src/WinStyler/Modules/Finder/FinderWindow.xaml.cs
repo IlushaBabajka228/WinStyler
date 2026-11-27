@@ -42,6 +42,17 @@ public partial class FinderWindow : Window
         InitializeComponent();
         RestorePlacement(cascade: !restorePlacement);
 
+        // Режим "Прозрачный": окно без системной подложки (иначе Windows заливает прозрачное чёрным).
+        // Включается только при создании окна — при смене режима окна переоткрываются (Finder.ReopenAll).
+        Layered = X.Style.Mode == SurfaceMode.Transparent;
+        if (Layered)
+        {
+            WindowStyle = WindowStyle.None;
+            AllowsTransparency = true;
+            SidebarBg.CornerRadius = new CornerRadius(8, 0, 0, 8);
+            ContentBg.CornerRadius = new CornerRadius(0, 8, 8, 0);
+        }
+
         FileEntry.ShowExtensions = X.ShowExtensions;
         SidebarColumn.Width = new GridLength(Math.Clamp(X.SidebarWidth, 150, 360));
         IconSizeSlider.Value = X.IconSize;
@@ -50,6 +61,7 @@ public partial class FinderWindow : Window
         BuildSidebar();
         InitInfo();
         InitSpring();
+        Activated += (_, _) => ReloadIfTrash(); // в корзину могли что-то удалить другие программы
 
         _refreshTimer.Tick += (_, _) =>
         {
@@ -78,7 +90,11 @@ public partial class FinderWindow : Window
             _watcher?.Dispose();
             _quickLook?.Close();
         };
-        StateChanged += (_, _) => Root.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
+        StateChanged += (_, _) =>
+        {
+            Root.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
+            FrameBorder.CornerRadius = new CornerRadius(WindowState == WindowState.Maximized ? 0 : 8);
+        };
         Loaded += (_, _) => ContentHost.Focus();
 
         _ready = true;
@@ -94,15 +110,84 @@ public partial class FinderWindow : Window
         Glass.PrepareTransparent(this);
         Glass.SetDarkFrame(hwnd, ThemeManager.IsDark);
         Glass.SetRoundCorners(hwnd, true);
-        // Системный акрил под боковой панелью — как полупрозрачный сайдбар Finder.
-        Glass.SetBackdrop(hwnd, SettingsStore.Current.Appearance.Glass ? 3 : 1);
+        ApplySurface(hwnd);
+    }
+
+    /// <summary>Свой стиль окна: стекло, цвет, градиент, картинка, рамка.</summary>
+    private void ApplySurface(IntPtr hwnd)
+    {
+        var st = X.Style;
+        bool glass = SettingsStore.Current.Appearance.Glass;
+        var look = SurfacePainter.Paint(st, ThemeManager.SidebarTint, 1);
+
+        // Светлый фон — тёмный текст и светлые подложки (и наоборот), чтобы не было "белое на белом".
+        bool? light = look.TextColor is Color tc ? SurfacePainter.Luminance(tc) < 0.5 : null;
+        bool lightUi = light ?? !ThemeManager.IsDark;
+        var sidebarTint = light == null ? ThemeManager.SidebarTint : lightUi ? Color.FromRgb(0xEC, 0xEC, 0xF0) : Color.FromRgb(0x1C, 0x1C, 0x1F);
+        var contentTint = light == null ? ThemeManager.ContentTint : lightUi ? Colors.White : Color.FromRgb(0x1E, 0x1E, 0x20);
+        SurfacePainter.ApplyWindowPalette(this, light, st.TextMode == TextMode.Custom ? look.TextColor : null);
+        SurfacePainter.ApplyFont(this, st, 13);
+        switch (st.Mode)
+        {
+            case SurfaceMode.Default:
+                SurfaceBg.Background = null;
+                SidebarBg.SetResourceReference(Border.BackgroundProperty, "Theme.SidebarGlass");
+                ContentBg.SetResourceReference(Border.BackgroundProperty, "Theme.ContentBg");
+                break;
+            case SurfaceMode.Glass:
+                // Всё окно — матовое стекло, содержимое чуть плотнее для читаемости.
+                SurfaceBg.Background = null;
+                SidebarBg.Background = new SolidColorBrush(SurfacePainter.WithAlpha(sidebarTint, 0.2));
+                ContentBg.Background = new SolidColorBrush(SurfacePainter.WithAlpha(contentTint, 0.62));
+                glass = true;
+                break;
+            case SurfaceMode.Transparent:
+                // Без размытия: сквозь окно видно, что за ним. Содержимое чуть плотнее — чтобы читался текст.
+                double alpha = 1 - Math.Clamp(st.Transparency, 0, 1);
+                SurfaceBg.Background = null;
+                SidebarBg.Background = new SolidColorBrush(SurfacePainter.WithAlpha(sidebarTint, alpha * 0.8));
+                ContentBg.Background = new SolidColorBrush(SurfacePainter.WithAlpha(contentTint, Math.Min(1, alpha * 1.2)));
+                glass = false;
+                break;
+            default:
+                SurfaceBg.Background = look.Base;
+                SidebarBg.Background = new SolidColorBrush(SurfacePainter.WithAlpha(sidebarTint, st.Tint * 0.6));
+                ContentBg.Background = new SolidColorBrush(SurfacePainter.WithAlpha(contentTint, 0.3 + st.Tint * 0.65));
+                break;
+        }
+        // Системный акрил под окном — как полупрозрачный сайдбар Finder.
+        Glass.SetBackdrop(hwnd, glass ? 3 : 1);
+
+        // Рамка окна (Windows 11) и линия у боковой панели.
+        switch (st.Border)
+        {
+            case BorderMode.Default: Glass.ResetBorderColor(hwnd); break;
+            case BorderMode.None: Glass.SetBorderColor(hwnd, null); break;
+            default: Glass.SetBorderColor(hwnd, (look.BorderBrush as SolidColorBrush)?.Color); break;
+        }
+        SidebarBg.BorderThickness = new Thickness(0, 0, st.Border == BorderMode.None ? 0 : 1, 0);
+        if (st.Border is BorderMode.Accent or BorderMode.Custom && look.BorderBrush != null)
+        {
+            FrameBorder.BorderBrush = look.BorderBrush;
+            FrameBorder.BorderThickness = new Thickness(look.BorderWidth);
+            FrameBorder.CornerRadius = new CornerRadius(WindowState == WindowState.Maximized ? 0 : 8);
+        }
+        else FrameBorder.BorderThickness = new Thickness(0);
     }
 
     private (bool Hidden, bool FoldersFirst, IconStyle Style) _seen =
         (X.ShowHidden, X.FoldersFirst, SettingsStore.Current.Appearance.IconStyle);
 
+    /// <summary>Окно создано прозрачным (режим "Прозрачный").</summary>
+    public bool Layered { get; }
+
     private void OnSettingsChanged()
     {
+        if (Layered != (X.Style.Mode == SurfaceMode.Transparent))
+        {
+            Dispatcher.BeginInvoke(Finder.ReopenAll);
+            return;
+        }
         ApplyFrame();
         UpdateSelectionBrushes();
         bool namesChanged = FileEntry.ShowExtensions != X.ShowExtensions;
@@ -166,6 +251,8 @@ public partial class FinderWindow : Window
         }
         _path = path;
         ClearSearchSilently();
+        ApplyViewChrome();
+        BuildListHeader(); // в Корзине у колонок свои названия
 
         if (Effective == FinderView.Columns) ResetColumns(path, select);
         else LoadFolder(select);
@@ -288,6 +375,16 @@ public partial class FinderWindow : Window
     {
         var list = new List<FileEntry>();
         if (path == Places.Recent) return EnumerateRecent(hidden, ct);
+        if (path == Places.Trash)
+        {
+            foreach (var t in RecycleBin.Enumerate(ct))
+                list.Add(new FileEntry
+                {
+                    Path = t.DataPath, Name = t.Name, IsFolder = t.IsFolder, Size = t.Size, Modified = t.Deleted,
+                    Extra = t.OriginalFolder, RestorePath = t.OriginalPath,
+                });
+            return list;
+        }
         if (Places.TagOf(path) is { } tag)
         {
             foreach (var p in TagStore.PathsWith(tag))
@@ -537,6 +634,7 @@ public partial class FinderWindow : Window
             if (fs.Text.Length > 0) text += ", " + fs.Text;
         }
         StatusText.Text = text;
+        UpdateTrashBar();
     }
 
     // =====================================================================
@@ -587,7 +685,7 @@ public partial class FinderWindow : Window
                 };
                 SidebarItem(d.Name, Places.DriveLabel(d.Name), glyph, eject: d.DriveType is DriveType.Removable or DriveType.CDRom);
             }
-            SidebarItem("trash", "Корзина", "");
+            SidebarItem(Places.Trash, "Корзина", "");
         }
 
         if (SidebarSection("Теги"))
@@ -664,15 +762,14 @@ public partial class FinderWindow : Window
         {
             Child = row, Tag = path, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 5, 8, 5),
             Margin = new Thickness(0, 1, 0, 0), Background = Brushes.Transparent,
-            AllowDrop = (path != "trash" && !Places.IsVirtual(path)) || tag != null,
-            ToolTip = path == "trash" || Places.IsVirtual(path) ? null : path,
+            AllowDrop = !Places.IsVirtual(path) || path == Places.Trash || tag != null,
+            ToolTip = Places.IsVirtual(path) ? null : path,
         };
         item.MouseEnter += (_, _) => { if (item != _sidebarSelected) item.SetResourceReference(Border.BackgroundProperty, "Theme.Hover"); };
         item.MouseLeave += (_, _) => { if (item != _sidebarSelected) item.Background = Brushes.Transparent; };
         item.MouseLeftButtonUp += (_, _) =>
         {
-            if (path == "trash") ShellActions.Open(ShellActions.RecycleBinLaunch);
-            else Navigate(path);
+            Navigate(path);
         };
         item.MouseRightButtonUp += (_, e) =>
         {
@@ -746,11 +843,13 @@ public partial class FinderWindow : Window
 
     private void SidebarMenu(Border item, string path, bool favorite)
     {
-        if (path == "trash")
+        if (path == Places.Trash)
         {
             new MacMenu()
-                .Item("Открыть корзину", () => ShellActions.Open(ShellActions.RecycleBinLaunch))
-                .Item("Очистить корзину", () => ShellActions.EmptyRecycleBin(new WindowInteropHelper(this).Handle))
+                .Item("Открыть", () => Navigate(Places.Trash))
+                .Item("Открыть в новом окне", () => Finder.Open(Places.Trash))
+                .Separator()
+                .Item("Очистить Корзину…", EmptyTrash)
                 .ShowAtCursor(item);
             return;
         }
@@ -837,6 +936,5 @@ public partial class FinderWindow : Window
 
     // =====================================================================
 
-    private void Alert(string text) =>
-        MessageBox.Show(this, text, "Проводник", MessageBoxButton.OK, MessageBoxImage.Warning);
+    private void Alert(string text) => MacDialog.Alert(this, text);
 }

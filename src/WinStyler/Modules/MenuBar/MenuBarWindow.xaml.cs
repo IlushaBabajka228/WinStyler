@@ -109,6 +109,8 @@ public partial class MenuBarWindow : Window
             return new IntPtr(3 /* MA_NOACTIVATE */);
         }
         if (_appBar.IsCallback(msg) && wParam.ToInt32() == AppBar.ABN_POSCHANGED) _appBar.Reposition();
+        // Windows сама сообщает об открытии/закрытии полноэкранного окна — реагируем сразу.
+        if (_appBar.IsCallback(msg) && wParam.ToInt32() == AppBar.ABN_FULLSCREENAPP) Dispatcher.BeginInvoke(WindowWatcher.RefreshFullscreen);
         return IntPtr.Zero;
     }
 
@@ -131,6 +133,8 @@ public partial class MenuBarWindow : Window
             Hide();
             _clockTimer.Stop();
             _statusTimer.Stop();
+            _widgetTimer.Stop();
+            _widgetKey = "";
             return;
         }
 
@@ -148,6 +152,7 @@ public partial class MenuBarWindow : Window
         BluetoothButton.Visibility = Vis(M.ShowBluetooth && _btRadio != null);
         BatteryButton.Visibility = Vis(M.ShowBattery && BatteryService.Get() != null);
 
+        BuildWidgets();
         UpdateClock();
         UpdateAppName();
         UpdateStatus();
@@ -160,7 +165,26 @@ public partial class MenuBarWindow : Window
 
     private void ApplyGlass()
     {
-        if (_hwnd != IntPtr.Zero) Glass.SetBlur(_hwnd, SettingsStore.Current.Appearance.Glass);
+        var look = SurfacePainter.Paint(M.Style, ThemeManager.BarTint, ThemeManager.BarAlpha);
+        Bar.Background = look.Base;
+        BarOverlay.Background = look.Overlay;
+        if (look.BorderBrush != null)
+        {
+            Bar.BorderBrush = look.BorderBrush;
+            Bar.BorderThickness = new Thickness(0, 0, 0, look.BorderWidth);
+        }
+        else
+        {
+            Bar.SetResourceReference(Border.BorderBrushProperty, "Glass.Separator");
+            Bar.BorderThickness = new Thickness(0, 0, 0, 1);
+        }
+        SurfacePainter.ApplyText(this, look.TextColor);
+        SurfacePainter.ApplyFont(this, M.Style, 13.5);
+        if (_hwnd != IntPtr.Zero)
+        {
+            if (M.Style.Mode == SurfaceMode.Transparent) Glass.SetClear(_hwnd, true);
+            else Glass.SetBlur(_hwnd, look.Blur);
+        }
     }
 
     private void Position()

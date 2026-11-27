@@ -17,6 +17,9 @@ public static class Places
     /// <summary>Псевдопуть "Недавние" — файлы, которые недавно открывали.</summary>
     public const string Recent = "::recent";
 
+    /// <summary>Псевдопуть "Корзина" — наша корзина вместо окна Проводника Windows.</summary>
+    public const string Trash = "::trash";
+
     private const string TagPrefix = "::tag:";
 
     /// <summary>Псевдопапка со всеми файлами с этим цветным тегом.</summary>
@@ -52,6 +55,7 @@ public static class Places
     {
         if (path == Computer) return "Этот компьютер";
         if (path == Recent) return "Недавние";
+        if (path == Trash) return "Корзина";
         if (TagOf(path) is { } tag) return TagStore.Name(tag);
         if (Same(path, Desktop)) return "Рабочий стол";
         if (Same(path, Downloads)) return "Загрузки";

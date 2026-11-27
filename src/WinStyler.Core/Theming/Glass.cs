@@ -28,11 +28,21 @@ public static class Glass
         NativeMethods.DwmExtendFrameIntoClientArea(hwnd, ref margins);
     }
 
-    public static void SetBlur(IntPtr hwnd, bool enabled)
+    public static void SetBlur(IntPtr hwnd, bool enabled) => SetAccent(hwnd, enabled ? ACCENT_ENABLE_BLURBEHIND : ACCENT_DISABLED, 0);
+
+    /// <summary>
+    /// Совсем прозрачный фон окна без размытия (режим "Прозрачный"): сквозь окно видно то, что за ним.
+    /// Без этого Windows заливает прозрачные места обычного окна чёрным.
+    /// </summary>
+    public static void SetClear(IntPtr hwnd, bool enabled) => SetAccent(hwnd, enabled ? 2 /* ACCENT_ENABLE_TRANSPARENTGRADIENT */ : ACCENT_DISABLED, 0);
+
+    private static void SetAccent(IntPtr hwnd, int state, uint color)
     {
         var accent = new NativeMethods.ACCENT_POLICY
         {
-            AccentState = enabled ? ACCENT_ENABLE_BLURBEHIND : ACCENT_DISABLED,
+            AccentState = state,
+            AccentFlags = state == 2 ? 2 : 0,
+            GradientColor = color,
         };
         int size = Marshal.SizeOf(accent);
         IntPtr ptr = Marshal.AllocHGlobal(size);
@@ -70,6 +80,13 @@ public static class Glass
     public static void SetBorderColor(IntPtr hwnd, Color? color)
     {
         int value = color is Color c ? c.R | (c.G << 8) | (c.B << 16) : unchecked((int)0xFFFFFFFE);
+        NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_BORDER_COLOR, ref value, sizeof(int));
+    }
+
+    /// <summary>Вернуть рамке окна системный цвет.</summary>
+    public static void ResetBorderColor(IntPtr hwnd)
+    {
+        int value = unchecked((int)0xFFFFFFFF);
         NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_BORDER_COLOR, ref value, sizeof(int));
     }
 

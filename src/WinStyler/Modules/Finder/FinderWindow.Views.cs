@@ -23,7 +23,7 @@ public partial class FinderWindow
     private FileEntry? _focus;       // "курсор" клавиатуры
 
     /// <summary>Вид, который реально на экране: результаты поиска в "Колонках" показываем списком.</summary>
-    private FinderView Effective => IsSearching && _view == FinderView.Columns ? FinderView.List : _view;
+    private FinderView Effective => (IsSearching || _path == Places.Trash) && _view == FinderView.Columns ? FinderView.List : _view;
 
     /// <summary>Список, с которым сейчас работают выделение и клавиатура.</summary>
     private List<FileEntry> Pane => Effective == FinderView.Columns ? ActiveColumn?.Entries ?? new() : _items;
@@ -92,7 +92,8 @@ public partial class FinderWindow
             else if (IsSearching) { text = _searchRunning ? "" : "Ничего не найдено"; hint = "Попробуйте другое слово — ищем по имени во всех вложенных папках"; glyph = ""; }
             else if (Places.TagOf(_path) is { } tag) { text = $"Нет файлов с тегом «{TagStore.Name(tag)}»"; hint = "Отметьте файл через меню или кнопку тегов на панели"; glyph = ""; }
             else if (_path == Places.Recent) { text = "Недавних файлов нет"; glyph = ""; }
-            else { text = "Папка пуста"; hint = "Перетащите сюда файлы или нажмите Ctrl+Shift+N, чтобы создать папку"; }
+            else if (_path == Places.Trash) { text = "Корзина пуста"; hint = "Удалённые файлы попадают сюда — их можно вернуть"; glyph = ""; }
+            else { text = "Папка пуста"; hint ="Перетащите сюда файлы или нажмите Ctrl+Shift+N, чтобы создать папку"; }
             EmptyText.Text = text;
             EmptyHint.Text = hint;
             EmptyHint.Visibility = hint.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -111,14 +112,16 @@ public partial class FinderWindow
     private void RebuildIconRows(bool force = false)
     {
         double size = X.IconSize;
-        double minCell = Math.Max(size + 40, 96);
+        // Диски: под значком две строки «свободно из» и полоска — ячейке нужна ширина, иначе подпись обрезается.
+        bool drives = _items.Count > 0 && _items.All(i => i.IsDrive);
+        double minCell = Math.Max(size + 40, drives ? 170 : 96);
         double avail = Math.Max(minCell, IconsView.ActualWidth - 20 - 12);
         int cols = Math.Max(1, (int)(avail / minCell));
         if (!force && cols == _iconCols && IconsView.ItemsSource != null) return;
 
         _iconCols = cols;
         Resources["Finder.CellWidth"] = Math.Floor(avail / cols);
-        Resources["Finder.CellHeight"] = size + 70;
+        Resources["Finder.CellHeight"] = size + (drives ? 92 : 70);
         Resources["Finder.IconSize"] = size;
 
         var rows = new List<FileEntry[]>((_items.Count + cols - 1) / cols);
@@ -158,9 +161,9 @@ public partial class FinderWindow
         var cols = new (string Title, FinderSort Sort, string Key)[]
         {
             ("Имя", FinderSort.Name, "Finder.ColName"),
-            ("Дата изменения", FinderSort.Modified, "Finder.ColDate"),
+            (InTrash ? "Дата удаления" : "Дата изменения", FinderSort.Modified, "Finder.ColDate"),
             ("Размер", FinderSort.Size, "Finder.ColSize"),
-            ("Тип", FinderSort.Kind, "Finder.ColKind"),
+            (InTrash ? "Откуда удалён" : "Тип", FinderSort.Kind, "Finder.ColKind"),
         };
         for (int i = 0; i < cols.Length; i++)
         {

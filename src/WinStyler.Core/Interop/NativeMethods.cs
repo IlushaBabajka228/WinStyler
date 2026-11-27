@@ -127,6 +127,7 @@ public static class NativeMethods
         [MarshalAs(UnmanagedType.Interface)] out IPropertyStore propertyStore);
 
     [DllImport("ole32.dll")] public static extern int PropVariantClear(ref PROPVARIANT pvar);
+    [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int state);
     [DllImport("shell32.dll")] public static extern UIntPtr SHAppBarMessage(uint dwMessage, ref APPBARDATA pData);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SHEmptyRecycleBin(IntPtr hwnd, string? root, uint flags);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SHFileOperation(ref SHFILEOPSTRUCT op);

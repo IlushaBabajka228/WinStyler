@@ -217,7 +217,7 @@
                     </Border>
                     <!-- Диск: полоска заполненности, как в "Этот компьютер", только аккуратнее -->
                     <Border x:Name="FillTrack" Height="4" CornerRadius="2" Margin="10,4,10,2" Background="{DynamicResource Theme.SliderTrack}"
-                            Visibility="{Binding HasFill, Converter={StaticResource BoolToVis}}" Width="{DynamicResource Finder.IconSize}">
+                            Visibility="{Binding HasFill, Converter={StaticResource BoolToVis}}" Width="{DynamicResource Finder.IconSize}" MinWidth="120">
                         <Border x:Name="FillBar" CornerRadius="2" HorizontalAlignment="Left" Background="{DynamicResource Theme.Accent}">
                             <Border.Width>
                                 <MultiBinding Converter="{StaticResource FillWidth}">
@@ -227,8 +227,10 @@
                             </Border.Width>
                         </Border>
                     </Border>
+                    <!-- «253 ГБ свободно из 1 ТБ» — переносится на вторую строку, а не обрезается -->
                     <TextBlock Text="{Binding Subtitle}" FontSize="11" HorizontalAlignment="Center" TextAlignment="Center"
-                               Foreground="{DynamicResource Theme.SubText}" TextTrimming="CharacterEllipsis"/>
+                               Foreground="{DynamicResource Theme.SubText}" TextWrapping="Wrap" MaxHeight="30"
+                               TextTrimming="CharacterEllipsis"/>
                     <TextBox x:Name="Rename" Style="{StaticResource RenameBox}" Visibility="Collapsed" Tag="rename"
                              TextAlignment="Center" FontSize="12.5" MinWidth="80" MaxWidth="{DynamicResource Finder.CellWidth}"
                              TextWrapping="Wrap"/>
@@ -309,7 +311,7 @@
                                TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Theme.SubText}"/>
                     <TextBlock x:Name="C2" Grid.Column="2" Text="{Binding SizeText}" Margin="8,0" VerticalAlignment="Center"
                                TextAlignment="Right" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Theme.SubText}"/>
-                    <TextBlock x:Name="C3" Grid.Column="3" Text="{Binding Kind}" Margin="8,0" VerticalAlignment="Center"
+                    <TextBlock x:Name="C3" Grid.Column="3" Text="{Binding KindColumn}" Margin="8,0" VerticalAlignment="Center"
                                TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Theme.SubText}"/>
                 </Grid>
             </Border>
@@ -391,8 +393,13 @@
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
+        <!-- Свой фон окна (цвет, градиент, картинка) — под боковой панелью и содержимым -->
+        <Border x:Name="SurfaceBg" Grid.ColumnSpan="2" Panel.ZIndex="-2"/>
+        <!-- Своя рамка окна: Windows рисует только тонкую, а толщину задаём сами -->
+        <Border x:Name="FrameBorder" Grid.ColumnSpan="2" Panel.ZIndex="100" IsHitTestVisible="False" CornerRadius="8" BorderThickness="0"/>
+
         <!-- ================= Боковая панель ================= -->
-        <Border Background="{DynamicResource Theme.SidebarGlass}" BorderBrush="{DynamicResource Theme.Separator}" BorderThickness="0,0,1,0">
+        <Border x:Name="SidebarBg" Background="{DynamicResource Theme.SidebarGlass}" BorderBrush="{DynamicResource Theme.Separator}" BorderThickness="0,0,1,0">
             <DockPanel>
                 <StackPanel x:Name="Lights" DockPanel.Dock="Top" Orientation="Horizontal" Margin="20,20,0,0"
                             Background="Transparent" WindowChrome.IsHitTestVisibleInChrome="True" HorizontalAlignment="Left">
@@ -420,7 +427,7 @@
         </Thumb>
 
         <!-- ================= Содержимое ================= -->
-        <Border Grid.Column="1" Background="{DynamicResource Theme.ContentBg}" Panel.ZIndex="-1">
+        <Border x:Name="ContentBg" Grid.Column="1" Background="{DynamicResource Theme.ContentBg}" Panel.ZIndex="-1">
             <DockPanel>
                 <!-- Панель инструментов -->
                 <Grid DockPanel.Dock="Top" Height="52" Margin="12,0,14,0">
@@ -521,6 +528,18 @@
                         <TextBlock Text="Перейти к папке:" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{DynamicResource Theme.SubText}"/>
                         <TextBox x:Name="GoToText" Style="{StaticResource RenameBox}" Padding="6,3" PreviewKeyDown="GoToText_PreviewKeyDown"
                                  LostKeyboardFocus="GoToText_LostKeyboardFocus"/>
+                    </DockPanel>
+                </Border>
+
+                <!-- Панель Корзины: как в Finder — пояснение и кнопки справа -->
+                <Border x:Name="TrashBar" DockPanel.Dock="Top" Visibility="Collapsed" Padding="14,7,12,7" BorderBrush="{DynamicResource Theme.Separator}" BorderThickness="0,0,0,1">
+                    <DockPanel>
+                        <Button x:Name="EmptyTrashButton" DockPanel.Dock="Right" Content="Очистить" Style="{StaticResource MacButton}"
+                                Padding="12,3,12,4" Margin="8,0,0,0" Click="EmptyTrash_Click" ToolTip="Удалить всё из Корзины навсегда"/>
+                        <Button x:Name="RestoreButton" DockPanel.Dock="Right" Content="Вернуть" Style="{StaticResource MacButton}"
+                                Padding="12,3,12,4" Click="Restore_Click" ToolTip="Вернуть выбранное туда, откуда удалили"/>
+                        <TextBlock x:Name="TrashText" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Theme.SubText}"
+                                   TextTrimming="CharacterEllipsis" Text="Корзина"/>
                     </DockPanel>
                 </Border>
 
