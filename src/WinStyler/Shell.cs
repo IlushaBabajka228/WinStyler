@@ -29,6 +29,7 @@ public static class Shell
         ThemeManager.Apply();
         TaskbarService.ApplySettings();
         WindowWatcher.Start();
+        ToastPlacement.Start();
 
         _menuBar = new MenuBarWindow();
         _menuBar.Show();
@@ -117,6 +118,7 @@ public static class Shell
         try { Modules.Launcher.Launcher.Shutdown(); } catch { /* ignore */ }
         try { _dock?.Cleanup(); } catch { /* ignore */ }
         try { _menuBar?.Cleanup(); } catch { /* ignore */ }
+        try { ToastPlacement.Stop(); } catch { /* ignore */ }
         try { TaskbarService.Restore(); } catch { /* ignore */ }
     }
 }

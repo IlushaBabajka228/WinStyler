@@ -51,6 +51,7 @@ public partial class SettingsWindow : Window
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd == IntPtr.Zero) return;
         Glass.PrepareTransparent(this);
+        Glass.HideSystemCaptionButtons(hwnd);
         Glass.SetDarkFrame(hwnd, ThemeManager.IsDark);
         Glass.SetRoundCorners(hwnd, true);
         // Системное "стекло" Windows 11 (акрил) под боковой панелью.

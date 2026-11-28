@@ -28,6 +28,12 @@ public static class Glass
         NativeMethods.DwmExtendFrameIntoClientArea(hwnd, ref margins);
     }
 
+    /// <summary>
+    /// Окно со своей «шапкой» и системным стеклом на всю площадь: без этого Windows рисует
+    /// поверх полупрозрачные системные кнопки «свернуть / развернуть / закрыть» в правом верхнем углу.
+    /// </summary>
+    public static void HideSystemCaptionButtons(IntPtr hwnd) => NativeMethods.RemoveStyle(hwnd, 0x00080000 /* WS_SYSMENU */);
+
     public static void SetBlur(IntPtr hwnd, bool enabled) => SetAccent(hwnd, enabled ? ACCENT_ENABLE_BLURBEHIND : ACCENT_DISABLED, 0);
 
     /// <summary>

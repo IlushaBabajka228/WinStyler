@@ -10,7 +10,7 @@
     <AssemblyName>WinStyler</AssemblyName>
     <RootNamespace>WinStyler</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.7.1</Version>
+    <Version>0.7.2</Version>
     <ApplicationIcon>WinStyler.ico</ApplicationIcon>
     <Product>WinStyler</Product>
   </PropertyGroup>

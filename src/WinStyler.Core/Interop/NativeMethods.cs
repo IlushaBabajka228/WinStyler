@@ -245,6 +245,15 @@ public static class NativeMethods
         return info.rcMonitor;
     }
 
+    /// <summary>Убрать обычный стиль окна (GWL_STYLE = -16) и попросить Windows перерисовать рамку.</summary>
+    public static void RemoveStyle(IntPtr hwnd, long flags)
+    {
+        long style = GetWindowLongPtr(hwnd, -16).ToInt64();
+        if ((style & flags) == 0) return;
+        SetWindowLongPtr(hwnd, -16, new IntPtr(style & ~flags));
+        SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020 /* NOSIZE|NOMOVE|NOZORDER|NOACTIVATE|FRAMECHANGED */);
+    }
+
     public static void AddExStyle(IntPtr hwnd, long flags)
     {
         long style = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();
