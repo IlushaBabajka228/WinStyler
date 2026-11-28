@@ -23,21 +23,24 @@ jobs:
       - name: Build
         run: dotnet build WinStyler.sln -c Release
 
-      - name: Publish
-        run: dotnet publish src/WinStyler/WinStyler.csproj -c Release -o out/WinStyler --self-contained false
+      # На метку версии (v*) — собираем установщик и прикладываем его к релизу.
+      - name: Install Inno Setup
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: choco install innosetup -y --no-progress
 
-      - name: Zip
+      - name: Build installer
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
-        run: Compress-Archive -Path out/WinStyler/* -DestinationPath WinStyler.zip
+        run: ./installer/build.ps1
 
       - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
         with:
-          name: WinStyler
-          path: WinStyler.zip
+          name: WinStyler-Setup
+          path: installer/out/*.exe
 
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: WinStyler.zip
-          generate_release_notes: true
+          files: installer/out/*.exe
