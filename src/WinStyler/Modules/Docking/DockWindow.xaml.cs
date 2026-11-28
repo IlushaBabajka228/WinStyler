@@ -981,7 +981,7 @@ public partial class DockWindow : Window
     {
         switch (item.Kind)
         {
-            case DockItemKind.Start: ShellActions.OpenStartMenu(); return;
+            case DockItemKind.Start: Launcher.Launcher.ToggleStart(); return;
             case DockItemKind.Trash: OpenTrash(item); return;
             case DockItemKind.Separator: return;
         }
@@ -1174,7 +1174,9 @@ public partial class DockWindow : Window
         switch (item.Kind)
         {
             case DockItemKind.Start:
-                menu.Item(L.T("Открыть «Пуск»"), ShellActions.OpenStartMenu)
+                menu.Item(L.T("Открыть «Пуск»"), Launcher.Launcher.ToggleStart)
+                    .Item(L.T("Поиск"), Launcher.Launcher.ToggleSpotlight)
+                    .Item(L.T("«Пуск» Windows"), ShellActions.OpenStartMenu)
                     .Item(L.T("Параметры Windows"), () => ShellActions.Open("ms-settings:"))
                     .Separator()
                     .Item(L.T("Убрать «Пуск» из Dock"), () => { D.ShowStartButton = false; SettingsStore.NotifyChanged(); });

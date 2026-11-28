@@ -32,6 +32,7 @@ public partial class SettingsWindow : Window
             new("menubar", "", "#5E5CE6", L.T("Строка меню"), MenuBarPage),
             new("taskbar", "", "#30B0C7", L.T("Панель задач"), TaskbarPage),
             new("explorer", "", "#FF9F0A", L.T("Проводник"), ExplorerPage),
+            new("start", "\uE721", "#BF5AF2", L.T("Пуск и поиск"), StartPage),
             new("language", "\uE774", "#34C759", L.T("Язык"), LanguagePage),
             new("about", "", "#8E8E93", L.T("О программе"), AboutPage),
         };
@@ -228,6 +229,33 @@ public partial class SettingsWindow : Window
             .Hint(L.T("Пробел — быстрый просмотр. Enter — открыть, F2 — переименовать, Delete — в корзину. ") +
                   L.T("Ctrl+1/2/3 — вид, Ctrl+F — поиск, Ctrl+L — перейти к папке, Ctrl+Shift+N — новая папка, ") +
                   L.T("Alt+← / Alt+→ — назад и вперёд, Ctrl+Shift+. — скрытые файлы. Папку можно перетащить в боковую панель."))
+            .Build();
+    }
+
+    private static FrameworkElement StartPage()
+    {
+        var st = S.Start;
+        (string, string)[] keys = { ("Alt+Space", "Alt+Space"), ("Ctrl+Space", "Ctrl+Space"), ("Ctrl+Alt+Space", "Ctrl+Alt+Space"), ("Ctrl+Shift+Space", "Ctrl+Shift+Space") };
+        (string, string)[] engines = { ("Google", "google"), (L.T("Яндекс"), "yandex"), ("Bing", "bing"), ("DuckDuckGo", "duckduckgo") };
+        bool busy = Modules.Actions.HotkeyService.Failed.Contains(st.SpotlightHotkey);
+        return new SettingsPage(L.T("Пуск и поиск"), Changed)
+            .Card(c => c
+                .Toggle(L.T("Клавиша Windows открывает «Пуск» WinStyler"), () => st.ReplaceStartMenu, v => st.ReplaceStartMenu = v,
+                    L.T("Сочетания вроде Win+E, Win+D и Win+Shift+S работают как обычно"))
+                .Toggle(L.T("Ctrl+Esc тоже открывает «Пуск»"), () => st.CtrlEsc, v => st.CtrlEsc = v)
+                .Toggle(L.T("Показывать недавние файлы"), () => st.ShowRecent, v => st.ShowRecent = v)
+                .Button(L.T("Закреплённые программы"), L.T("Сбросить"), () => { st.Pinned = null; Changed(); },
+                    L.T("Вернуть подборку по умолчанию. Закрепить или открепить — правый клик по программе в «Пуске»")))
+            .Section(L.T("Поиск"))
+            .Card(c => c
+                .Toggle(L.T("Поиск по сочетанию клавиш"), () => st.SpotlightEnabled, v => st.SpotlightEnabled = v)
+                .Picker(L.T("Сочетание"), keys, () => st.SpotlightHotkey, v => st.SpotlightHotkey = v,
+                    busy ? L.T("Это сочетание уже занято другой программой — выберите другое") : null)
+                .Toggle(L.T("Искать файлы и папки"), () => st.SearchFiles, v => st.SearchFiles = v,
+                    L.T("Через индекс поиска Windows — быстро, но только в проиндексированных папках"))
+                .Picker(L.T("Поиск в интернете"), engines, () => st.WebEngine, v => st.WebEngine = v))
+            .Hint(L.T("В поиске: ↑ ↓ — выбрать, Enter — открыть, Ctrl+Enter — показать в папке, Ctrl+C — скопировать. ") +
+                  L.T("Можно считать: 2+2*3, 15% от суммы — 1500*15%. Если забыли сменить раскладку — найдётся и так."))
             .Build();
     }
 

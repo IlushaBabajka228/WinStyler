@@ -91,6 +91,8 @@ public static class HotkeyService
     private static HwndSource? _source;
     private static string? _key;
     private static readonly Dictionary<int, CustomAction> _registered = new();
+    private const int SpotlightId = 0x4FFF;
+    private static bool _spotlight;
 
     /// <summary>Сочетания, которые не удалось занять (уже заняты другой программой).</summary>
     public static HashSet<string> Failed { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -104,11 +106,21 @@ public static class HotkeyService
         }
         // Перерегистрируем, только если сочетания или действия поменялись (Apply зовётся на каждое изменение настроек).
         string key = string.Join("|", SettingsStore.Current.MenuBar.Actions.Select(a => $"{a.Hotkey}>{a.Target}>{a.Arguments}"));
+        var st = SettingsStore.Current.Start;
+        key += $"|spotlight:{st.SpotlightEnabled}:{st.SpotlightHotkey}";
         if (key == _key) return;
         _key = key;
         foreach (var id in _registered.Keys) UnregisterHotKey(_source.Handle, id);
+        if (_spotlight) UnregisterHotKey(_source.Handle, SpotlightId);
+        _spotlight = false;
         _registered.Clear();
         Failed.Clear();
+
+        if (st.SpotlightEnabled && TryParse(st.SpotlightHotkey, out uint sm, out uint sv))
+        {
+            if (RegisterHotKey(_source.Handle, SpotlightId, sm | 0x4000, sv)) _spotlight = true;
+            else Failed.Add(st.SpotlightHotkey);
+        }
 
         int next = 0x5000;
         foreach (var a in SettingsStore.Current.MenuBar.Actions)
@@ -122,6 +134,12 @@ public static class HotkeyService
 
     private static IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (msg == 0x0312 && wParam.ToInt32() == SpotlightId)
+        {
+            handled = true;
+            Application.Current.Dispatcher.BeginInvoke(() => Launcher.Launcher.ToggleSpotlight());
+            return IntPtr.Zero;
+        }
         if (msg == 0x0312 /* WM_HOTKEY */ && _registered.TryGetValue(wParam.ToInt32(), out var a))
         {
             handled = true;

@@ -30,6 +30,10 @@ Dock и строка меню в стиле macOS для Windows. WPF, .NET 8 (`
 - Версия в `src/WinStyler/WinStyler.csproj` (`<Version>`). Коммит: `vX.Y.Z: что изменилось через запятую`. Тег `vX.Y.Z` запускает релиз в GitHub Actions.
 - После визуальных правок проверять результат скриншотом (Windows-MCP или скриншот через PowerShell).
 
+## «Пуск» и поиск (v0.7.0)
+`Modules/Launcher`: `StartKeyHook` — низкоуровневый хук клавиатуры в своём потоке: одиночное нажатие Win глушится «пустой» клавишей (VK 0xE8) и открывает наш «Пуск», сочетания Win+… проходят. Инжектированный ввод (SendInput, Windows-MCP) хук пропускает — проверять Win можно только настоящей клавиатурой.
+`AppCatalog` (Core) — программы из shell:AppsFolder + ярлыки с рабочего стола + Dock. `SearchEngine` — программы, настройки/команды (`Catalog`), калькулятор, раскладка (`Layout.Swap`), файлы из индекса Windows через ADODB (путь брать из System.ItemUrl — ItemPathDisplay «русифицирован»). Окна прячутся, а не закрываются (`LauncherWindow`). Поиск — Alt+Space (RegisterHotKey в `HotkeyService`; Windows-MCP Shortcut шлёт пробел символом, хоткей не срабатывает — тестировать через keybd_event).
+
 ## Языки (v0.6.0)
 Весь текст интерфейса пишется по-русски и оборачивается в `L.T("…")` (с подстановками — `L.F("… {0}", x)`), в XAML — `{loc:T '…'}`
 (`xmlns:loc="clr-namespace:WinStyler.Core.Localization;assembly=WinStyler.Core"`). Русская фраза — ключ; английский перевод — `src/WinStyler.Core/Localization/en.json` (встроенный ресурс).

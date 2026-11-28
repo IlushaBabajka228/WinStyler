@@ -37,6 +37,7 @@ public static class Shell
         _dock = new DockWindow();
         _dock.Show();
         Modules.Actions.HotkeyService.Apply();
+        Modules.Launcher.Launcher.Apply();
 
         SettingsStore.Changed += ApplyAll;
         ThemeManager.SystemThemeChanged += () => { _applied = null; SettingsStore.NotifyChanged(); };
@@ -64,7 +65,7 @@ public static class Shell
         var s = SettingsStore.Current;
         string[] now =
         {
-            Json(s.Appearance), Json(s.Dock), Json(s.MenuBar), Json(s.Windows), Json(s.Explorer),
+            Json(s.Appearance), Json(s.Dock), Json(s.MenuBar), Json(s.Windows), Json(s.Explorer), Json(s.Start),
         };
         var old = _applied;
         _applied = now;
@@ -77,7 +78,9 @@ public static class Shell
         if (common || Changed(1) || Changed(2)) TaskbarService.ApplySettings();
         if (common || Changed(2)) _menuBar?.ApplySettings();
         if (common || Changed(1)) _dock?.ApplySettings();
-        if (Changed(2)) Modules.Actions.HotkeyService.Apply();
+        if (Changed(2) || Changed(5)) Modules.Actions.HotkeyService.Apply();
+        if (Changed(5)) Modules.Launcher.Launcher.Apply();
+        if (common) { Modules.Launcher.Launcher.ClearIcons(); Modules.Launcher.Launcher.Rebuild(); }
     }
 
     private static string Json(object o) => System.Text.Json.JsonSerializer.Serialize(o);
@@ -111,6 +114,7 @@ public static class Shell
         if (_cleaned) return;
         _cleaned = true;
         try { SettingsStore.Save(); } catch { /* ignore */ }
+        try { Modules.Launcher.Launcher.Shutdown(); } catch { /* ignore */ }
         try { _dock?.Cleanup(); } catch { /* ignore */ }
         try { _menuBar?.Cleanup(); } catch { /* ignore */ }
         try { TaskbarService.Restore(); } catch { /* ignore */ }

@@ -81,6 +81,7 @@ public sealed class AppSettings
     public MenuBarSettings MenuBar { get; set; } = new();
     public WindowsSettings Windows { get; set; } = new();
     public ExplorerSettings Explorer { get; set; } = new();
+    public StartSettings Start { get; set; } = new();
 }
 
 /// <summary>Общее оформление — применяется ко всем модулям.</summary>
@@ -100,6 +101,33 @@ public sealed class AppearanceSettings
 
     public IconStyle IconStyle { get; set; } = IconStyle.MacOS;
     public IconTone IconTone { get; set; } = IconTone.Auto;
+}
+
+/// <summary>Своё меню «Пуск» и поиск в стиле Spotlight.</summary>
+public sealed class StartSettings
+{
+    /// <summary>Клавиша Windows открывает меню WinStyler вместо «Пуска» Windows.</summary>
+    public bool ReplaceStartMenu { get; set; } = true;
+
+    /// <summary>Ctrl+Esc тоже открывает наше меню.</summary>
+    public bool CtrlEsc { get; set; } = true;
+
+    public bool ShowRecent { get; set; } = true;
+
+    /// <summary>Закреплённые программы (идентификаторы из shell:AppsFolder). null — подобрать самим.</summary>
+    public List<string>? Pinned { get; set; }
+
+    public bool SpotlightEnabled { get; set; } = true;
+    public string SpotlightHotkey { get; set; } = "Alt+Space";
+
+    /// <summary>Искать файлы через индекс Windows.</summary>
+    public bool SearchFiles { get; set; } = true;
+
+    /// <summary>google, yandex, bing, duckduckgo.</summary>
+    public string WebEngine { get; set; } = "google";
+
+    /// <summary>Сколько раз запускали программу из «Пуска» и поиска — частые выше в результатах.</summary>
+    public Dictionary<string, int> Launches { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed class DockEntry
