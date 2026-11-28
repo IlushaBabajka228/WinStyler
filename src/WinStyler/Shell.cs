@@ -39,7 +39,7 @@ public static class Shell
         Modules.Actions.HotkeyService.Apply();
 
         SettingsStore.Changed += ApplyAll;
-        ThemeManager.SystemThemeChanged += SettingsStore.NotifyChanged;
+        ThemeManager.SystemThemeChanged += () => { _applied = null; SettingsStore.NotifyChanged(); };
 
         // Windows сама показывает свою панель задач (курсор у края, клавиша Win) —
         // тут же прячем её обратно.
@@ -53,14 +53,34 @@ public static class Shell
 
     private static readonly System.Windows.Threading.DispatcherTimer _taskbarGuard = new() { Interval = TimeSpan.FromMilliseconds(100) };
 
+    private static string[]? _applied;
+
+    /// <summary>
+    /// Применить настройки. Ползунок шлёт изменения десятки раз в секунду, поэтому применяем только то, что реально поменялось:
+    /// тянут размер Dock — не пересобираем тему и строку меню (иначе каждый шаг — пропущенный кадр).
+    /// </summary>
     private static void ApplyAll()
     {
-        ThemeManager.Apply();
-        TaskbarService.ApplySettings();
-        _menuBar?.ApplySettings();
-        _dock?.ApplySettings();
-        Modules.Actions.HotkeyService.Apply();
+        var s = SettingsStore.Current;
+        string[] now =
+        {
+            Json(s.Appearance), Json(s.Dock), Json(s.MenuBar), Json(s.Windows), Json(s.Explorer),
+        };
+        var old = _applied;
+        _applied = now;
+        bool Changed(int i) => old == null || old[i] != now[i];
+
+        bool appearance = Changed(0), windows = Changed(3), explorer = Changed(4);
+        bool common = appearance || windows || explorer;
+
+        if (appearance) ThemeManager.Apply();
+        if (common || Changed(1) || Changed(2)) TaskbarService.ApplySettings();
+        if (common || Changed(2)) _menuBar?.ApplySettings();
+        if (common || Changed(1)) _dock?.ApplySettings();
+        if (Changed(2)) Modules.Actions.HotkeyService.Apply();
     }
+
+    private static string Json(object o) => System.Text.Json.JsonSerializer.Serialize(o);
 
     public static void OpenSettings(string? page = null)
     {

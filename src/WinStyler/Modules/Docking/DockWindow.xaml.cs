@@ -141,7 +141,10 @@ public partial class DockWindow : Window
     public void ApplySettings()
     {
         ApplyLayout();
-        ApplyAppBar();
+        // Резервацию края экрана меняем с задержкой: пока тянут ползунок размера, Windows не двигает все окна на каждом шаге.
+        _appBarTimer ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(350), System.Windows.Threading.DispatcherPriority.Background, (_, _) => { _appBarTimer!.Stop(); ApplyAppBar(); }, Dispatcher);
+        _appBarTimer.Stop();
+        _appBarTimer.Start();
         PositionWindow();
 
         string key = $"{A.IconStyle}|{ThemeManager.DarkIcons}";
@@ -157,8 +160,21 @@ public partial class DockWindow : Window
     private void ApplyLayout()
     {
         var pos = D.Position;
-        Items.ItemsPanel = (ItemsPanelTemplate)FindResource(Vertical ? "VerticalPanel" : "HorizontalPanel");
+        // Панель и стиль контейнеров меняем только при смене положения или отступов — иначе WPF пересоздаёт все иконки.
+        string layoutKey = $"{pos}|{ItemMargin}";
+        if (_layoutKey != layoutKey)
+        {
+            _layoutKey = layoutKey;
+            Items.ItemsPanel = (ItemsPanelTemplate)FindResource(Vertical ? "VerticalPanel" : "HorizontalPanel");
+            Items.ItemContainerStyle = ContainerStyle(pos);
+        }
+        ApplyLayoutRest(pos);
+    }
 
+    private string _layoutKey = "";
+
+    private Style ContainerStyle(DockPosition pos)
+    {
         var container = new Style(typeof(ContentPresenter));
         container.Setters.Add(new Setter(MarginProperty, Vertical
             ? new Thickness(0, ItemMargin, 0, ItemMargin)
@@ -169,8 +185,11 @@ public partial class DockWindow : Window
             case DockPosition.Left: container.Setters.Add(new Setter(HorizontalAlignmentProperty, HorizontalAlignment.Left)); break;
             case DockPosition.Right: container.Setters.Add(new Setter(HorizontalAlignmentProperty, HorizontalAlignment.Right)); break;
         }
-        Items.ItemContainerStyle = container;
+        return container;
+    }
 
+    private void ApplyLayoutRest(DockPosition pos)
+    {
         double sepLen = BaseSize * 0.72;
         double sepOffset = (BaseSize - sepLen) / 2;
         switch (pos)
@@ -313,6 +332,8 @@ public partial class DockWindow : Window
     }
 
     /// <summary>Резервируем место под Dock, чтобы развёрнутые окна не заезжали под него.</summary>
+    private System.Windows.Threading.DispatcherTimer? _appBarTimer;
+
     private void ApplyAppBar()
     {
         if (_hwnd == IntPtr.Zero) return;

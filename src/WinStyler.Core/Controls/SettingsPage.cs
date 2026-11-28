@@ -153,7 +153,21 @@ public sealed class CardBuilder
             sp.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 6) }.WithResource(TextBlock.ForegroundProperty, "Theme.Text"));
 
             var slider = new Slider { Style = SettingsPage.Res<Style>("MacSlider"), Value = get() };
-            slider.ValueChanged += (_, e) => { set(e.NewValue); _changed(); };
+            // Значение меняется десятки раз в секунду — применяем не чаще ~30 раз в секунду (и обязательно последнее значение).
+            bool pending = false;
+            var throttle = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
+            throttle.Tick += (_, _) =>
+            {
+                if (pending) { pending = false; _changed(); }
+                else throttle.Stop();
+            };
+            slider.ValueChanged += (_, e) =>
+            {
+                set(e.NewValue);
+                if (throttle.IsEnabled) { pending = true; return; }
+                _changed();
+                throttle.Start();
+            };
             sp.Children.Add(slider);
 
             var labels = new Grid { Margin = new Thickness(0, 3, 0, 0) };

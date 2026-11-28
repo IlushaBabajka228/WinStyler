@@ -88,6 +88,7 @@ public static class ActionRunner
 public static class HotkeyService
 {
     private static HwndSource? _source;
+    private static string? _key;
     private static readonly Dictionary<int, CustomAction> _registered = new();
 
     /// <summary>Сочетания, которые не удалось занять (уже заняты другой программой).</summary>
@@ -100,6 +101,10 @@ public static class HotkeyService
             _source = new HwndSource(new HwndSourceParameters("WinStyler Hotkeys") { Width = 0, Height = 0, WindowStyle = 0, ParentWindow = new IntPtr(-3) /* HWND_MESSAGE */ });
             _source.AddHook(WndProc);
         }
+        // Перерегистрируем, только если сочетания или действия поменялись (Apply зовётся на каждое изменение настроек).
+        string key = string.Join("|", SettingsStore.Current.MenuBar.Actions.Select(a => $"{a.Hotkey}>{a.Target}>{a.Arguments}"));
+        if (key == _key) return;
+        _key = key;
         foreach (var id in _registered.Keys) UnregisterHotKey(_source.Handle, id);
         _registered.Clear();
         Failed.Clear();
