@@ -485,3 +485,7 @@ $RECYCLE.BIN/
 
 # Опубликованная сборка
 app/
+
+# РЈСЃС‚Р°РЅРѕРІС‰РёРє
+installer/build/
+installer/out/

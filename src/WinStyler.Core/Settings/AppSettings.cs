@@ -205,6 +205,9 @@ public sealed class ExplorerSettings
     /// <summary>Иконка "Проводник" в Dock открывает Проводник WinStyler вместо стандартного.</summary>
     public bool ReplaceInDock { get; set; } = true;
 
+    /// <summary>Win+E открывает Проводник WinStyler вместо Проводника Windows.</summary>
+    public bool ReplaceWinE { get; set; } = true;
+
     public FinderView View { get; set; } = FinderView.Icons;
     public double IconSize { get; set; } = 64;
     public FinderSort SortBy { get; set; } = FinderSort.Name;

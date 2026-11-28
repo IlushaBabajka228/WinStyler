@@ -30,6 +30,8 @@ public partial class App : Application
 
         Core.Localization.L.Init(SettingsStore.PeekLanguage());
         bool wantSettings = e.Args.Contains("--settings");
+        // --exit — закрыть работающую копию (так делает установщик перед обновлением и удалением).
+        bool wantExit = e.Args.Contains("--exit");
         // --finder [папка] — открыть Проводник WinStyler.
         int fi = Array.IndexOf(e.Args, "--finder");
         string? finderRequest = fi < 0 ? null : fi + 1 < e.Args.Length ? e.Args[fi + 1] : "";
@@ -40,11 +42,18 @@ public partial class App : Application
             // Уже запущено — передаём просьбу работающей копии: открыть Проводник или настройки.
             try
             {
-                System.IO.File.WriteAllText(RequestFile, finderRequest != null ? "finder|" + finderRequest : "settings");
+                System.IO.File.WriteAllText(RequestFile, wantExit ? "exit" : finderRequest != null ? "finder|" + finderRequest : "settings");
                 using var ev = EventWaitHandle.OpenExisting(OpenSettingsEvent);
                 ev.Set();
             }
             catch { /* старая версия без события */ }
+            Shutdown();
+            return;
+        }
+        if (wantExit)
+        {
+            // Закрывать нечего — и запускаться не надо.
+            _mutex.ReleaseMutex();
             Shutdown();
             return;
         }
@@ -93,6 +102,11 @@ public partial class App : Application
         }
         catch { /* ignore */ }
 
+        if (request == "exit")
+        {
+            Shell.Exit();
+            return;
+        }
         if (request.StartsWith("finder|"))
         {
             string path = request["finder|".Length..];

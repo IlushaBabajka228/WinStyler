@@ -216,7 +216,9 @@ public partial class SettingsWindow : Window
                 .Button(L.T("Проводник в стиле Finder"), L.T("Открыть"), () => Modules.Finder.Finder.Open(),
                     L.T("Боковая панель, три вида (значки, список, колонки), быстрый просмотр по пробелу"))
                 .Toggle(L.T("Открывать из Dock вместо Проводника Windows"), () => x.ReplaceInDock, v => x.ReplaceInDock = v,
-                    L.T("Иконка «Проводник» и закреплённые папки в Dock откроются здесь. Проводник Windows — в меню иконки.")))
+                    L.T("Иконка «Проводник» и закреплённые папки в Dock откроются здесь. Проводник Windows — в меню иконки."))
+                .Toggle(L.T("Win+E открывает этот Проводник"), () => x.ReplaceWinE, v => x.ReplaceWinE = v,
+                    L.T("Вместо Проводника Windows. В окнах, запущенных от администратора, откроется Проводник Windows")))
             .Section(L.T("Вид"))
             .Card(c => c
                 .Picker(L.T("Вид по умолчанию"), new[] { (L.T("Значки"), FinderView.Icons), (L.T("Список"), FinderView.List), (L.T("Колонки"), FinderView.Columns) },

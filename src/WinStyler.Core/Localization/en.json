@@ -662,5 +662,7 @@
   "Язык и регион": "Language & region",
   "↵ Копировать": "↵ Copy",
   "↵ Открыть": "↵ Open",
-  "Яндекс": "Yandex"
+  "Яндекс": "Yandex",
+  "Win+E открывает этот Проводник": "Win+E opens this File Explorer",
+  "Вместо Проводника Windows. В окнах, запущенных от администратора, откроется Проводник Windows": "Instead of Windows File Explorer. In apps running as administrator, Windows File Explorer opens"
 }

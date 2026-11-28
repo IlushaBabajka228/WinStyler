@@ -79,7 +79,7 @@ public static class Shell
         if (common || Changed(2)) _menuBar?.ApplySettings();
         if (common || Changed(1)) _dock?.ApplySettings();
         if (Changed(2) || Changed(5)) Modules.Actions.HotkeyService.Apply();
-        if (Changed(5)) Modules.Launcher.Launcher.Apply();
+        if (Changed(4) || Changed(5)) Modules.Launcher.Launcher.Apply();
         if (common) { Modules.Launcher.Launcher.ClearIcons(); Modules.Launcher.Launcher.Rebuild(); }
     }
 

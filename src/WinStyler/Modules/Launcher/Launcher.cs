@@ -27,10 +27,11 @@ public static class Launcher
         {
             _hooked = true;
             StartKeyHook.StartPressed += ToggleStart;
+            StartKeyHook.ExplorerPressed += () => ForceForeground(Finder.Finder.Open());
             AppCatalog.ExtraApps = () => SettingsStore.Current.Dock.Items.Where(i => i.Arguments == null).Select(i => (i.Name, i.Path)).ToList();
             AppCatalog.RefreshAsync();
         }
-        StartKeyHook.Apply(S.ReplaceStartMenu, S.CtrlEsc);
+        StartKeyHook.Apply(S.ReplaceStartMenu, S.CtrlEsc, SettingsStore.Current.Explorer.ReplaceWinE);
     }
 
     public static void Shutdown()

@@ -68,3 +68,13 @@ v0.4.0:
 **Ещё не проверено руками:** панель сведений (Ctrl+Shift+P), меню тегов, пакетное переименование (Ctrl+Shift+R),
 быстрые действия, перетаскивание / пружинящие папки, извлечение флешки, светлая тема Проводника.
 Идеи дальше: вкладки, группировка по типу/дате, просмотр «Галерея», поиск по содержимому и тегам, превью в Quick Look для PDF/Office.
+
+## Установщик (v0.7.1)
+- `powershell -ExecutionPolicy Bypass -File installer\build.ps1` → `installer\out\WinStyler-Setup-<Version>.exe` (~50 МБ).
+  Версия берётся из `<Version>` в WinStyler.csproj. Нужен Inno Setup 6 (`winget install JRSoftware.InnoSetup --scope user`).
+- Программа публикуется self-contained (win-x64) — пользователю .NET ставить не нужно.
+- Ставится без админа в `%LOCALAPPDATA%\Programs\WinStyler`, ярлык в «Пуске», запись в «Приложениях», автозапуск (галочка).
+- Перед установкой/удалением установщик закрывает WinStyler так же, как `WinStyler.exe --exit` (request.txt = "exit" + событие
+  WinStyler.OpenSettings), чтобы программа сама вернула панель задач. Принудительно (taskkill) — только если за 10 с не закрылась.
+- Иконка: `installer\make-icon.ps1 <out.ico>` рисует src\WinStyler\WinStyler.ico.
+- Удаление: настройки в %APPDATA%\WinStyler удаляются только если пользователь согласится (в тихом режиме — остаются).

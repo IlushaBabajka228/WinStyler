@@ -27,19 +27,29 @@ public static class StartKeyHook
     private static IntPtr _hook;
     private static HookProc? _proc;
 
-    private static bool _winDown, _combo;
-    private static volatile bool _ctrlEsc;
+    private const int VK_E = 0x45;
+
+    private static bool _winDown, _combo, _maskOnRelease, _eSwallowed;
+    private static volatile bool _start, _ctrlEsc, _winE;
 
     /// <summary>Нажали и отпустили одну клавишу Win (или Ctrl+Esc).</summary>
     public static event Action? StartPressed;
 
+    /// <summary>Нажали Win+E — открыть Проводник WinStyler.</summary>
+    public static event Action? ExplorerPressed;
+
     public static bool Running => _thread != null;
 
-    public static void Apply(bool enabled, bool ctrlEsc)
+    /// <param name="start">Win и Ctrl+Esc открывают «Пуск» WinStyler.</param>
+    /// <param name="winE">Win+E открывает Проводник WinStyler.</param>
+    public static void Apply(bool start, bool ctrlEsc, bool winE)
     {
+        _start = start;
         _ctrlEsc = ctrlEsc;
-        if (enabled && _thread == null) Start();
-        else if (!enabled && _thread != null) Stop();
+        _winE = winE;
+        bool needed = start || winE;
+        if (needed && _thread == null) Start();
+        else if (!needed && _thread != null) Stop();
     }
 
     private static void Start()
@@ -86,13 +96,21 @@ public static class StartKeyHook
         {
             if (down)
             {
-                if (!_winDown) _combo = false;
+                if (!_winDown) { _combo = false; _maskOnRelease = false; }
                 _winDown = true;
             }
             else if (up)
             {
-                bool alone = _winDown && !_combo;
+                bool alone = _start && _winDown && !_combo;
                 _winDown = false;
+                // Win+E мы перехватили — Windows не видела никакой клавиши между нажатием и отпусканием Win,
+                // и без «пустой» клавиши открыла бы свой «Пуск».
+                if (_maskOnRelease)
+                {
+                    _maskOnRelease = false;
+                    if (SendMaskedRelease((ushort)k.vkCode)) return (IntPtr)1;
+                    return CallNextHookEx(_hook, code, wParam, lParam);
+                }
                 // Окну «от администратора» Windows не даёт присылать нажатия (UIPI). Если там заглушить
                 // отпускание Win, наше повторное не дойдёт — и Win «залипнет». Поэтому в таких окнах
                 // не вмешиваемся: откроется обычный «Пуск» Windows.
@@ -111,7 +129,25 @@ public static class StartKeyHook
 
         if (down && _winDown) _combo = true;
 
-        if (down && k.vkCode == VK_ESCAPE && _ctrlEsc && !_winDown && (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0)
+        // Win+E → Проводник WinStyler (в окнах «от администратора» не трогаем — см. выше про залипание).
+        if (k.vkCode == VK_E)
+        {
+            if (down && !_eSwallowed && _winDown && _winE && !ForegroundIsElevated())
+            {
+                _eSwallowed = true;
+                _maskOnRelease = true;
+                var app = Application.Current;
+                app?.Dispatcher.BeginInvoke(() => ExplorerPressed?.Invoke());
+                return (IntPtr)1;
+            }
+            if (_eSwallowed)
+            {
+                if (up) _eSwallowed = false;
+                return (IntPtr)1; // автоповтор и отпускание той же E — тоже глушим
+            }
+        }
+
+        if (down && k.vkCode == VK_ESCAPE && _start && _ctrlEsc && !_winDown && (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0)
         {
             Raise();
             return (IntPtr)1;
