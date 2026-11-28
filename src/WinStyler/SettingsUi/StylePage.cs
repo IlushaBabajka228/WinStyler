@@ -9,6 +9,7 @@ using Microsoft.Win32;
 using WinStyler.Core.Controls;
 using WinStyler.Core.Settings;
 using WinStyler.Core.Theming;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.SettingsUi;
 
@@ -39,17 +40,17 @@ public sealed class StylePage : ContentControl
         var st = Current;
         bool dock = _surface == "dock";
 
-        var page = new SettingsPage("Стиль", Changed)
-            .Section("Готовые темы")
+        var page = new SettingsPage(L.T("Стиль"), Changed)
+            .Section(L.T("Готовые темы"))
             .Custom(Presets())
-            .Hint("Тема меняет сразу Dock, строку меню и Проводник. Потом любую панель можно донастроить ниже.")
+            .Hint(L.T("Тема меняет сразу Dock, строку меню и Проводник. Потом любую панель можно донастроить ниже."))
             .Custom(SurfaceTabs())
             .Card(c =>
             {
-                c.Picker("Фон", new[]
+                c.Picker(L.T("Фон"), new[]
                     {
-                        ("Классика (как сейчас)", SurfaceMode.Default), ("Стекло", SurfaceMode.Glass), ("Прозрачный", SurfaceMode.Transparent), ("Один цвет", SurfaceMode.Solid),
-                        ("Градиент", SurfaceMode.Gradient), ("Своя картинка", SurfaceMode.Image), ("Обои рабочего стола", SurfaceMode.Wallpaper),
+                        (L.T("Классика (как сейчас)"), SurfaceMode.Default), (L.T("Стекло"), SurfaceMode.Glass), (L.T("Прозрачный"), SurfaceMode.Transparent), (L.T("Один цвет"), SurfaceMode.Solid),
+                        (L.T("Градиент"), SurfaceMode.Gradient), (L.T("Своя картинка"), SurfaceMode.Image), (L.T("Обои рабочего стола"), SurfaceMode.Wallpaper),
                     },
                     () => st.Mode, v =>
                     {
@@ -59,27 +60,27 @@ public sealed class StylePage : ContentControl
                     },
                     st.Mode switch
                     {
-                        SurfaceMode.Glass => "Почти прозрачное матовое стекло — сквозь него видно, что под панелью",
-                        SurfaceMode.Transparent => "Без размытия — за панелью видно всё как есть",
-                        SurfaceMode.Wallpaper => "Размытые обои под панелью — как в macOS, всегда в цвет рабочего стола",
+                        SurfaceMode.Glass => L.T("Почти прозрачное матовое стекло — сквозь него видно, что под панелью"),
+                        SurfaceMode.Transparent => L.T("Без размытия — за панелью видно всё как есть"),
+                        SurfaceMode.Wallpaper => L.T("Размытые обои под панелью — как в macOS, всегда в цвет рабочего стола"),
                         _ => null,
                     });
 
                 switch (st.Mode)
                 {
                     case SurfaceMode.Transparent:
-                        c.Slider("Прозрачность", new[] { "Плотнее", "Прозрачнее" }, () => st.Transparency, v => st.Transparency = v);
+                        c.Slider(L.T("Прозрачность"), new[] { L.T("Плотнее"), L.T("Прозрачнее") }, () => st.Transparency, v => st.Transparency = v);
                         break;
                     case SurfaceMode.Solid:
-                        c.Custom(ColorRow("Цвет", () => st.Color1, v => st.Color1 = v, wallpaperButton: true));
-                        c.Slider("Плотность", new[] { "Прозрачнее", "Плотнее" }, () => st.Opacity, v => st.Opacity = v);
+                        c.Custom(ColorRow(L.T("Цвет"), () => st.Color1, v => st.Color1 = v, wallpaperButton: true));
+                        c.Slider(L.T("Плотность"), new[] { L.T("Прозрачнее"), L.T("Плотнее") }, () => st.Opacity, v => st.Opacity = v);
                         break;
                     case SurfaceMode.Gradient:
-                        c.Custom(ColorRow("Цвет 1", () => st.Color1, v => st.Color1 = v, wallpaperButton: true));
-                        c.Custom(ColorRow("Цвет 2", () => st.Color2, v => st.Color2 = v));
+                        c.Custom(ColorRow(L.T("Цвет 1"), () => st.Color1, v => st.Color1 = v, wallpaperButton: true));
+                        c.Custom(ColorRow(L.T("Цвет 2"), () => st.Color2, v => st.Color2 = v));
                         c.Sliders(
-                            ("Направление", new[] { "0°", "360°" }, () => st.GradientAngle / 360, v => st.GradientAngle = Math.Round(v * 360)),
-                            ("Плотность", new[] { "Прозрачнее", "Плотнее" }, () => st.Opacity, v => st.Opacity = v));
+                            (L.T("Направление"), new[] { "0°", "360°" }, () => st.GradientAngle / 360, v => st.GradientAngle = Math.Round(v * 360)),
+                            (L.T("Плотность"), new[] { L.T("Прозрачнее"), L.T("Плотнее") }, () => st.Opacity, v => st.Opacity = v));
                         break;
                     case SurfaceMode.Image:
                         c.Custom(ImageRow(st));
@@ -90,48 +91,48 @@ public sealed class StylePage : ContentControl
                         break;
                 }
             })
-            .Section("Рамка")
+            .Section(L.T("Рамка"))
             .Card(c =>
             {
-                c.Picker("Рамка", new[] { ("Как обычно", BorderMode.Default), ("Без рамки", BorderMode.None), ("Цвет акцента", BorderMode.Accent), ("Свой цвет", BorderMode.Custom) },
+                c.Picker(L.T("Рамка"), new[] { (L.T("Как обычно"), BorderMode.Default), (L.T("Без рамки"), BorderMode.None), (L.T("Цвет акцента"), BorderMode.Accent), (L.T("Свой цвет"), BorderMode.Custom) },
                     () => st.Border, v => { st.Border = v; Dispatcher.BeginInvoke(Rebuild); });
                 if (st.Border == BorderMode.Custom)
-                    c.Custom(ColorRow("Цвет рамки", () => st.BorderColor, v => st.BorderColor = v));
+                    c.Custom(ColorRow(L.T("Цвет рамки"), () => st.BorderColor, v => st.BorderColor = v));
                 if (st.Border is BorderMode.Custom or BorderMode.Accent)
-                    c.Slider("Толщина", new[] { "Тонкая", "Толстая" }, () => (st.BorderWidth - 0.5) / 5.5, v => st.BorderWidth = Math.Round(0.5 + v * 5.5, 1));
+                    c.Slider(L.T("Толщина"), new[] { L.T("Тонкая"), L.T("Толстая") }, () => (st.BorderWidth - 0.5) / 5.5, v => st.BorderWidth = Math.Round(0.5 + v * 5.5, 1));
                 if (dock)
                 {
-                    c.Toggle("Свечение вокруг Dock", () => st.Glow, v => st.Glow = v, "Мягкий ореол цвета рамки, фона или акцента");
-                    c.Slider("Скругление углов", new[] { "Квадрат", "Капсула" },
+                    c.Toggle(L.T("Свечение вокруг Dock"), () => st.Glow, v => st.Glow = v, L.T("Мягкий ореол цвета рамки, фона или акцента"));
+                    c.Slider(L.T("Скругление углов"), new[] { L.T("Квадрат"), L.T("Капсула") },
                         () => st.Corner >= 0 ? st.Corner : 0.6, v => st.Corner = v);
                 }
             })
-            .Section("Текст")
+            .Section(L.T("Текст"))
             .Card(c =>
             {
-                c.Picker("Цвет текста", new[] { ("Авто — под фон", TextMode.Auto), ("Светлый", TextMode.Light), ("Тёмный", TextMode.Dark), ("Свой цвет", TextMode.Custom) },
+                c.Picker(L.T("Цвет текста"), new[] { (L.T("Авто — под фон"), TextMode.Auto), (L.T("Светлый"), TextMode.Light), (L.T("Тёмный"), TextMode.Dark), (L.T("Свой цвет"), TextMode.Custom) },
                     () => st.TextMode, v => { st.TextMode = v; Dispatcher.BeginInvoke(Rebuild); },
-                    st.TextMode == TextMode.Auto ? "На светлом фоне текст сам станет тёмным, на тёмном — светлым" : null);
+                    st.TextMode == TextMode.Auto ? L.T("На светлом фоне текст сам станет тёмным, на тёмном — светлым") : null);
                 if (st.TextMode == TextMode.Custom)
-                    c.Custom(ColorRow("Свой цвет текста", () => st.TextColor, v => st.TextColor = v));
-                c.Picker("Шрифт", Fonts(), () => st.FontFamily, v => { st.FontFamily = v; Dispatcher.BeginInvoke(Rebuild); });
-                c.Picker("Начертание", new[] { ("Обычное", "Normal"), ("Среднее", "Medium"), ("Полужирное", "SemiBold"), ("Жирное", "Bold") },
+                    c.Custom(ColorRow(L.T("Свой цвет текста"), () => st.TextColor, v => st.TextColor = v));
+                c.Picker(L.T("Шрифт"), Fonts(), () => st.FontFamily, v => { st.FontFamily = v; Dispatcher.BeginInvoke(Rebuild); });
+                c.Picker(L.T("Начертание"), new[] { (L.T("Обычное"), "Normal"), (L.T("Среднее"), "Medium"), (L.T("Полужирное"), "SemiBold"), (L.T("Жирное"), "Bold") },
                     () => st.FontWeight, v => { st.FontWeight = v; Dispatcher.BeginInvoke(Rebuild); });
-                c.Slider("Размер текста", new[] { "Мельче", "Крупнее" }, () => (st.FontScale - 0.8) / 0.6, v => st.FontScale = Math.Round(0.8 + v * 0.6, 2));
+                c.Slider(L.T("Размер текста"), new[] { L.T("Мельче"), L.T("Крупнее") }, () => (st.FontScale - 0.8) / 0.6, v => st.FontScale = Math.Round(0.8 + v * 0.6, 2));
                 c.Custom(FontPreview(st));
             });
 
         if (st.Mode != SurfaceMode.Default || st.Border != BorderMode.Default || st.Glow || st.Corner >= 0
             || st.TextMode != TextMode.Auto || st.FontFamily.Length > 0 || Math.Abs(st.FontScale - 1) > 0.01 || st.FontWeight != "Normal")
-            page.Card(c => c.Button("Вернуть как было", "Сбросить", () =>
+            page.Card(c => c.Button(L.T("Вернуть как было"), L.T("Сбросить"), () =>
             {
                 Assign(new SurfaceStyle());
                 Changed();
                 Rebuild();
-            }, "Только для выбранной панели"));
+            }, L.T("Только для выбранной панели")));
 
         if (_surface == "finder")
-            page.Hint("Для читаемости поверх цвета и картинки Проводник кладёт полупрозрачный слой — его плотность задаёт ползунок «Читаемость».");
+            page.Hint(L.T("Для читаемости поверх цвета и картинки Проводник кладёт полупрозрачный слой — его плотность задаёт ползунок «Читаемость»."));
 
         var built = page.Build();
         _scroll = built as ScrollViewer;
@@ -142,9 +143,9 @@ public sealed class StylePage : ContentControl
     private static void ImageSliders(CardBuilder c, SurfaceStyle st)
     {
         c.Sliders(
-            ("Видимость картинки", new[] { "Едва видно", "Ярко" }, () => st.ImageOpacity, v => st.ImageOpacity = v),
-            ("Размытие", new[] { "Чёткая", "Размытая" }, () => st.ImageBlur, v => st.ImageBlur = v));
-        c.Slider("Читаемость (слой цвета темы поверх)", new[] { "Нет", "Сильно" }, () => st.Tint, v => st.Tint = v);
+            (L.T("Видимость картинки"), new[] { L.T("Едва видно"), L.T("Ярко") }, () => st.ImageOpacity, v => st.ImageOpacity = v),
+            (L.T("Размытие"), new[] { L.T("Чёткая"), L.T("Размытая") }, () => st.ImageBlur, v => st.ImageBlur = v));
+        c.Slider(L.T("Читаемость (слой цвета темы поверх)"), new[] { L.T("Нет"), L.T("Сильно") }, () => st.Tint, v => st.Tint = v);
     }
 
     private void Assign(SurfaceStyle s)
@@ -164,7 +165,7 @@ public sealed class StylePage : ContentControl
         var bar = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(2), Margin = new Thickness(0, 8, 0, 14), HorizontalAlignment = HorizontalAlignment.Left };
         bar.SetResourceReference(Border.BackgroundProperty, "Theme.ControlBg");
         var sp = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var (id, title) in new[] { ("dock", "Dock"), ("menubar", "Строка меню"), ("finder", "Проводник") })
+        foreach (var (id, title) in new[] { ("dock", "Dock"), ("menubar", L.T("Строка меню")), ("finder", L.T("Проводник")) })
         {
             bool on = id == _surface;
             var text = new TextBlock { Text = title, FontSize = 12.5 };
@@ -221,7 +222,7 @@ public sealed class StylePage : ContentControl
         };
         ((TextBox)box.Child).KeyDown += (s, e) => { if (e.Key == Key.Enter) Keyboard.ClearFocus(); };
 
-        var swatches = new Button { Style = SettingsPage.Res<Style>("Picker"), Content = "Палитра", Margin = new Thickness(8, 0, 0, 0) };
+        var swatches = new Button { Style = SettingsPage.Res<Style>("Picker"), Content = L.T("Палитра"), Margin = new Thickness(8, 0, 0, 0) };
         swatches.Click += (_, _) =>
         {
             var m = new MacMenu();
@@ -235,7 +236,7 @@ public sealed class StylePage : ContentControl
             }
             m.Custom(wrap);
             if (wallpaperButton)
-                m.Separator().Item("Взять цвет с обоев", () =>
+                m.Separator().Item(L.T("Взять цвет с обоев"), () =>
                 {
                     if (SurfacePainter.AverageColor(SurfacePainter.WallpaperPath()) is Color c) Apply(SurfacePainter.ToHex(c));
                 });
@@ -270,14 +271,14 @@ public sealed class StylePage : ContentControl
     private FrameworkElement ImageRow(SurfaceStyle st)
     {
         var dp = new DockPanel();
-        var choose = new Button { Content = "Выбрать…", Style = SettingsPage.Res<Style>("MacButton"), VerticalAlignment = VerticalAlignment.Center };
+        var choose = new Button { Content = L.T("Выбрать…"), Style = SettingsPage.Res<Style>("MacButton"), VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(choose, Dock.Right);
         choose.Click += (_, _) =>
         {
             var dlg = new OpenFileDialog
             {
-                Title = "Картинка для фона",
-                Filter = "Картинки|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.webp;*.jfif;*.tif;*.tiff|Все файлы|*.*",
+                Title = L.T("Картинка для фона"),
+                Filter = L.T("Картинки|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.webp;*.jfif;*.tif;*.tiff|Все файлы|*.*"),
                 InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
             };
             if (dlg.ShowDialog(Window.GetWindow(this)) == true)
@@ -296,10 +297,10 @@ public sealed class StylePage : ContentControl
             thumb.Background = new ImageBrush(bmp) { Stretch = Stretch.UniformToFill };
         left.Children.Add(thumb);
         var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        info.Children.Add(new TextBlock { Text = "Картинка" }.WithResource(TextBlock.ForegroundProperty, "Theme.Text"));
+        info.Children.Add(new TextBlock { Text = L.T("Картинка") }.WithResource(TextBlock.ForegroundProperty, "Theme.Text"));
         info.Children.Add(new TextBlock
         {
-            Text = st.ImagePath != null ? System.IO.Path.GetFileName(st.ImagePath) : "Не выбрана — фон будет как обычно",
+            Text = st.ImagePath != null ? System.IO.Path.GetFileName(st.ImagePath) : L.T("Не выбрана — фон будет как обычно"),
             Style = SettingsPage.Res<Style>("Hint"), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 300,
         });
         left.Children.Add(info);
@@ -320,7 +321,7 @@ public sealed class StylePage : ContentControl
     private static (string, string)[] Fonts()
     {
         var installed = new HashSet<string>(System.Windows.Media.Fonts.SystemFontFamilies.Select(f => f.Source), StringComparer.OrdinalIgnoreCase);
-        var list = new List<(string, string)> { ("Как в системе", "") };
+        var list = new List<(string, string)> { (L.T("Как в системе"), "") };
         list.AddRange(FontCandidates.Where(installed.Contains).Select(f => (f, f)));
         return list.ToArray();
     }
@@ -329,7 +330,7 @@ public sealed class StylePage : ContentControl
     {
         var tb = new TextBlock
         {
-            Text = "Пример текста — Загрузки, 21:45, 128 ГБ свободно",
+            Text = L.T("Пример текста — Загрузки, 21:45, 128 ГБ свободно"),
             FontSize = Math.Round(13 * st.FontScale, 1),
             Margin = new Thickness(0, 2, 0, 2),
             FontWeight = st.FontWeight switch { "Medium" => FontWeights.Medium, "SemiBold" => FontWeights.SemiBold, "Bold" => FontWeights.Bold, _ => FontWeights.Normal },
@@ -346,15 +347,15 @@ public sealed class StylePage : ContentControl
     {
         var presets = new List<Preset>
         {
-            new("Классика", () => new SurfaceStyle()),
-            new("Стекло", () => new SurfaceStyle { Mode = SurfaceMode.Glass }),
-            new("Прозрачный", () => new SurfaceStyle { Mode = SurfaceMode.Transparent, Transparency = 0.75 }),
-            new("Графит", () => new SurfaceStyle { Mode = SurfaceMode.Solid, Color1 = "#2A2A2D", Opacity = 0.94, Border = BorderMode.None }),
-            new("Молоко", () => new SurfaceStyle { Mode = SurfaceMode.Solid, Color1 = "#F2F2F5", Opacity = 0.9 }),
-            new("Полночь", () => new SurfaceStyle { Mode = SurfaceMode.Solid, Color1 = "#141A26", Opacity = 0.92 }),
-            new("Сумерки", () => new SurfaceStyle { Mode = SurfaceMode.Gradient, Color1 = "#22252C", Color2 = "#3B4150", GradientAngle = 90, Opacity = 0.92, Tint = 0.45 }),
-            new("Как обои", () => new SurfaceStyle { Mode = SurfaceMode.Wallpaper, ImageBlur = 0.6, ImageOpacity = 0.9, Tint = 0.3 }),
-            new("Без рамок", () => new SurfaceStyle { Mode = SurfaceMode.Glass, Border = BorderMode.None, Corner = 0.35 }),
+            new(L.T("Классика"), () => new SurfaceStyle()),
+            new(L.T("Стекло"), () => new SurfaceStyle { Mode = SurfaceMode.Glass }),
+            new(L.T("Прозрачный"), () => new SurfaceStyle { Mode = SurfaceMode.Transparent, Transparency = 0.75 }),
+            new(L.T("Графит"), () => new SurfaceStyle { Mode = SurfaceMode.Solid, Color1 = "#2A2A2D", Opacity = 0.94, Border = BorderMode.None }),
+            new(L.T("Молоко"), () => new SurfaceStyle { Mode = SurfaceMode.Solid, Color1 = "#F2F2F5", Opacity = 0.9 }),
+            new(L.T("Полночь"), () => new SurfaceStyle { Mode = SurfaceMode.Solid, Color1 = "#141A26", Opacity = 0.92 }),
+            new(L.T("Сумерки"), () => new SurfaceStyle { Mode = SurfaceMode.Gradient, Color1 = "#22252C", Color2 = "#3B4150", GradientAngle = 90, Opacity = 0.92, Tint = 0.45 }),
+            new(L.T("Как обои"), () => new SurfaceStyle { Mode = SurfaceMode.Wallpaper, ImageBlur = 0.6, ImageOpacity = 0.9, Tint = 0.3 }),
+            new(L.T("Без рамок"), () => new SurfaceStyle { Mode = SurfaceMode.Glass, Border = BorderMode.None, Corner = 0.35 }),
         };
 
         // Превью рисуем на настоящих обоях: строка меню сверху и Dock снизу — как это будет выглядеть у тебя.

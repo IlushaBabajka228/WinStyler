@@ -8,6 +8,7 @@ using Windows.Media.MediaProperties;
 using Windows.Media.Transcoding;
 using Windows.Storage;
 using WinStyler.Core.Platform;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Modules.Finder;
 
@@ -45,56 +46,56 @@ public static class Converter
 
         if (All(WordExt) && Has("Word.Application"))
         {
-            list.Add(new("PDF — для печати", "Документ", f => Word(f, ".pdf", pdfPrint: true)));
-            list.Add(new("PDF — компактный (почта, экран)", "Документ", f => Word(f, ".pdf", pdfPrint: false)));
-            if (Not(".docx")) list.Add(new("Word (.docx)", "Документ", f => Word(f, ".docx", fmt: 16)));
-            if (Not(".rtf")) list.Add(new("RTF", "Документ", f => Word(f, ".rtf", fmt: 6)));
-            if (Not(".odt")) list.Add(new("OpenDocument (.odt)", "Документ", f => Word(f, ".odt", fmt: 23)));
-            if (Not(".txt")) list.Add(new("Простой текст (.txt)", "Документ", f => Word(f, ".txt", fmt: 2, utf8: true)));
-            if (Not(".html")) list.Add(new("Веб-страница (.html)", "Документ", f => Word(f, ".html", fmt: 10)));
+            list.Add(new(L.T("PDF — для печати"), L.T("Документ"), f => Word(f, ".pdf", pdfPrint: true)));
+            list.Add(new(L.T("PDF — компактный (почта, экран)"), L.T("Документ"), f => Word(f, ".pdf", pdfPrint: false)));
+            if (Not(".docx")) list.Add(new("Word (.docx)", L.T("Документ"), f => Word(f, ".docx", fmt: 16)));
+            if (Not(".rtf")) list.Add(new("RTF", L.T("Документ"), f => Word(f, ".rtf", fmt: 6)));
+            if (Not(".odt")) list.Add(new("OpenDocument (.odt)", L.T("Документ"), f => Word(f, ".odt", fmt: 23)));
+            if (Not(".txt")) list.Add(new(L.T("Простой текст (.txt)"), L.T("Документ"), f => Word(f, ".txt", fmt: 2, utf8: true)));
+            if (Not(".html")) list.Add(new(L.T("Веб-страница (.html)"), L.T("Документ"), f => Word(f, ".html", fmt: 10)));
         }
         else if (exts.All(e => e == ".pdf") && Has("Word.Application"))
         {
-            list.Add(new("Word (.docx) — для редактирования", "PDF", f => Word(f, ".docx", fmt: 16)));
-            list.Add(new("Простой текст (.txt)", "PDF", f => Word(f, ".txt", fmt: 2, utf8: true)));
+            list.Add(new(L.T("Word (.docx) — для редактирования"), "PDF", f => Word(f, ".docx", fmt: 16)));
+            list.Add(new(L.T("Простой текст (.txt)"), "PDF", f => Word(f, ".txt", fmt: 2, utf8: true)));
         }
         else if (All(ExcelExt) && Has("Excel.Application"))
         {
-            list.Add(new("PDF — для печати", "Таблица", f => Excel(f, ".pdf", pdfQuality: 0)));
-            list.Add(new("PDF — компактный", "Таблица", f => Excel(f, ".pdf", pdfQuality: 1)));
-            if (Not(".xlsx")) list.Add(new("Excel (.xlsx)", "Таблица", f => Excel(f, ".xlsx", fmt: 51)));
-            if (Not(".csv")) list.Add(new("CSV (UTF-8)", "Таблица", f => Excel(f, ".csv", fmt: 62)));
-            if (Not(".ods")) list.Add(new("OpenDocument (.ods)", "Таблица", f => Excel(f, ".ods", fmt: 60)));
+            list.Add(new(L.T("PDF — для печати"), L.T("Таблица"), f => Excel(f, ".pdf", pdfQuality: 0)));
+            list.Add(new(L.T("PDF — компактный"), L.T("Таблица"), f => Excel(f, ".pdf", pdfQuality: 1)));
+            if (Not(".xlsx")) list.Add(new("Excel (.xlsx)", L.T("Таблица"), f => Excel(f, ".xlsx", fmt: 51)));
+            if (Not(".csv")) list.Add(new("CSV (UTF-8)", L.T("Таблица"), f => Excel(f, ".csv", fmt: 62)));
+            if (Not(".ods")) list.Add(new("OpenDocument (.ods)", L.T("Таблица"), f => Excel(f, ".ods", fmt: 60)));
         }
         else if (All(PptExt) && Has("PowerPoint.Application"))
         {
-            list.Add(new("PDF — для печати", "Презентация", f => PowerPoint(f, ".pdf", pdfIntent: 2)));
-            list.Add(new("PDF — компактный", "Презентация", f => PowerPoint(f, ".pdf", pdfIntent: 1)));
-            if (Not(".pptx")) list.Add(new("PowerPoint (.pptx)", "Презентация", f => PowerPoint(f, ".pptx", fmt: 24)));
-            list.Add(new("Слайды в картинки (PNG)", "Презентация", f => PowerPoint(f, "", fmt: 18)));
+            list.Add(new(L.T("PDF — для печати"), L.T("Презентация"), f => PowerPoint(f, ".pdf", pdfIntent: 2)));
+            list.Add(new(L.T("PDF — компактный"), L.T("Презентация"), f => PowerPoint(f, ".pdf", pdfIntent: 1)));
+            if (Not(".pptx")) list.Add(new("PowerPoint (.pptx)", L.T("Презентация"), f => PowerPoint(f, ".pptx", fmt: 24)));
+            list.Add(new(L.T("Слайды в картинки (PNG)"), L.T("Презентация"), f => PowerPoint(f, "", fmt: 18)));
         }
         else if (All(ImageExt))
         {
-            foreach (var (title, ext) in new[] { ("PNG", ".png"), ("JPEG", ".jpg"), ("BMP", ".bmp"), ("TIFF", ".tiff"), ("GIF", ".gif"), ("Значок (.ico)", ".ico") })
+            foreach (var (title, ext) in new[] { ("PNG", ".png"), ("JPEG", ".jpg"), ("BMP", ".bmp"), ("TIFF", ".tiff"), ("GIF", ".gif"), (L.T("Значок (.ico)"), ".ico") })
                 if (Not(ext) && !(ext == ".jpg" && exts.All(e => e is ".jpg" or ".jpeg")))
-                    list.Add(new(title, "Картинка", f => Image(f, ext)));
-            list.Add(new("PDF", "Картинка", f => ImagesToPdf(new[] { f })));
-            list.Add(new("Уменьшить для отправки (1920 px, JPEG)", "Размер", f => Resize(f, 1920)));
-            list.Add(new("Уменьшить сильнее (1280 px, JPEG)", "Размер", f => Resize(f, 1280)));
+                    list.Add(new(title, L.T("Картинка"), f => Image(f, ext)));
+            list.Add(new("PDF", L.T("Картинка"), f => ImagesToPdf(new[] { f })));
+            list.Add(new(L.T("Уменьшить для отправки (1920 px, JPEG)"), L.T("Размер"), f => Resize(f, 1920)));
+            list.Add(new(L.T("Уменьшить сильнее (1280 px, JPEG)"), L.T("Размер"), f => Resize(f, 1280)));
         }
         else if (All(AudioExt))
         {
-            if (Not(".mp3")) list.Add(new("MP3", "Аудио", f => Media(f, ".mp3", MediaEncodingProfile.CreateMp3(AudioEncodingQuality.High))));
-            if (Not(".m4a")) list.Add(new("M4A (AAC)", "Аудио", f => Media(f, ".m4a", MediaEncodingProfile.CreateM4a(AudioEncodingQuality.High))));
-            if (Not(".wav")) list.Add(new("WAV (без сжатия)", "Аудио", f => Media(f, ".wav", MediaEncodingProfile.CreateWav(AudioEncodingQuality.High))));
-            if (Not(".wma")) list.Add(new("WMA", "Аудио", f => Media(f, ".wma", MediaEncodingProfile.CreateWma(AudioEncodingQuality.High))));
+            if (Not(".mp3")) list.Add(new("MP3", L.T("Аудио"), f => Media(f, ".mp3", MediaEncodingProfile.CreateMp3(AudioEncodingQuality.High))));
+            if (Not(".m4a")) list.Add(new("M4A (AAC)", L.T("Аудио"), f => Media(f, ".m4a", MediaEncodingProfile.CreateM4a(AudioEncodingQuality.High))));
+            if (Not(".wav")) list.Add(new(L.T("WAV (без сжатия)"), L.T("Аудио"), f => Media(f, ".wav", MediaEncodingProfile.CreateWav(AudioEncodingQuality.High))));
+            if (Not(".wma")) list.Add(new("WMA", L.T("Аудио"), f => Media(f, ".wma", MediaEncodingProfile.CreateWma(AudioEncodingQuality.High))));
         }
         else if (All(VideoExt))
         {
-            list.Add(new("MP4 — 1080p", "Видео", f => Media(f, ".mp4", MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD1080p))));
-            list.Add(new("MP4 — 720p (меньше размер)", "Видео", f => Media(f, ".mp4", MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD720p))));
-            list.Add(new("Только звук — MP3", "Видео", f => Media(f, ".mp3", MediaEncodingProfile.CreateMp3(AudioEncodingQuality.High))));
-            list.Add(new("Только звук — M4A", "Видео", f => Media(f, ".m4a", MediaEncodingProfile.CreateM4a(AudioEncodingQuality.High))));
+            list.Add(new("MP4 — 1080p", L.T("Видео"), f => Media(f, ".mp4", MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD1080p))));
+            list.Add(new(L.T("MP4 — 720p (меньше размер)"), L.T("Видео"), f => Media(f, ".mp4", MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD720p))));
+            list.Add(new(L.T("Только звук — MP3"), L.T("Видео"), f => Media(f, ".mp3", MediaEncodingProfile.CreateMp3(AudioEncodingQuality.High))));
+            list.Add(new(L.T("Только звук — M4A"), L.T("Видео"), f => Media(f, ".m4a", MediaEncodingProfile.CreateM4a(AudioEncodingQuality.High))));
         }
         return list;
     }
@@ -119,7 +120,7 @@ public static class Converter
             catch (Exception ex)
             {
                 tcs.SetException(_watch?.Fired == true
-                    ? new TimeoutException("Office не ответил за 3 минуты — конвертация остановлена.")
+                    ? new TimeoutException(L.T("Office не ответил за 3 минуты — конвертация остановлена."))
                     : ex.InnerException is COMException c ? c : ex);
             }
             finally
@@ -205,7 +206,7 @@ public static class Converter
 
     private static dynamic CreateApp(string progId, string processName)
     {
-        var type = Type.GetTypeFromProgID(progId) ?? throw new InvalidOperationException("Microsoft Office не установлен.");
+        var type = Type.GetTypeFromProgID(progId) ?? throw new InvalidOperationException(L.T("Microsoft Office не установлен."));
         var before = System.Diagnostics.Process.GetProcessesByName(processName).Select(p => p.Id).ToHashSet();
         dynamic app = Activator.CreateInstance(type)!;
         // Сторожим только свой, новый процесс (уже открытый у пользователя Office не трогаем).
@@ -306,7 +307,7 @@ public static class Converter
     {
         // Для картинок PowerPoint сам создаёт папку с именем файла.
         string dest = ext.Length == 0
-            ? Path.Combine(Path.GetDirectoryName(src)!, FileOperations.UniqueName(Path.GetDirectoryName(src)!, Path.GetFileNameWithoutExtension(src) + " — слайды"))
+            ? Path.Combine(Path.GetDirectoryName(src)!, FileOperations.UniqueName(Path.GetDirectoryName(src)!, Path.GetFileNameWithoutExtension(src) + L.T(" — слайды")))
             : Dest(src, ext);
         dynamic app = CreateApp("PowerPoint.Application", "POWERPNT");
         try
@@ -447,7 +448,7 @@ public static class Converter
     {
         string first = images[0];
         string dir = Path.GetDirectoryName(first)!;
-        string name = images.Count == 1 ? Path.GetFileNameWithoutExtension(first) : "Картинки";
+        string name = images.Count == 1 ? Path.GetFileNameWithoutExtension(first) : L.T("Картинки");
         string dest = Path.Combine(dir, FileOperations.UniqueName(dir, name, ".pdf"));
 
         var pages = new List<(byte[] Jpeg, int W, int H)>();
@@ -519,8 +520,8 @@ public static class Converter
         {
             await output.DeleteAsync();
             throw new InvalidOperationException(prepared.FailureReason == TranscodeFailureReason.CodecNotFound
-                ? "В Windows нет кодека для этого файла."
-                : "Windows не умеет перекодировать этот файл.");
+                ? L.T("В Windows нет кодека для этого файла.")
+                : L.T("Windows не умеет перекодировать этот файл."));
         }
         await prepared.TranscodeAsync();
         return output.Path;

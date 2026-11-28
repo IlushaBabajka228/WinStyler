@@ -30,6 +30,13 @@ Dock и строка меню в стиле macOS для Windows. WPF, .NET 8 (`
 - Версия в `src/WinStyler/WinStyler.csproj` (`<Version>`). Коммит: `vX.Y.Z: что изменилось через запятую`. Тег `vX.Y.Z` запускает релиз в GitHub Actions.
 - После визуальных правок проверять результат скриншотом (Windows-MCP или скриншот через PowerShell).
 
+## Языки (v0.6.0)
+Весь текст интерфейса пишется по-русски и оборачивается в `L.T("…")` (с подстановками — `L.F("… {0}", x)`), в XAML — `{loc:T '…'}`
+(`xmlns:loc="clr-namespace:WinStyler.Core.Localization;assembly=WinStyler.Core"`). Русская фраза — ключ; английский перевод — `src/WinStyler.Core/Localization/en.json` (встроенный ресурс).
+Язык: `Appearance.Language` = auto / ru / en; auto — русский для русской Windows, иначе английский. Выбирается при запуске (`L.Init(SettingsStore.PeekLanguage())`), смена — через перезапуск (`App.Restart`, `--after <pid>`).
+После добавления строк: `dotnet tools/loctool/bin/Release/net8.0/loctool.dll keys src out.json src/WinStyler.Core/Localization/en.json` — покажет, сколько переводов не хватает;
+`loctool check en.json` — сверяет {0}-подстановки; `loctool wrap src` — сам оборачивает новые русские строки. Склонения — `FileOperations.Plural` (в английском 1 item / N items).
+
 ## Где остановились (2026-11-27, v0.5.0)
 v0.5.0 (проверено вживую): стиль панелей — `SurfaceStyle` у Dock, строки меню и Проводника (`Core/Theming/SurfacePainter.cs`):
 классика / стекло / цвет / градиент / своя картинка / размытые обои, видимость и размытие картинки, слой «читаемость», рамки (нет / акцент / свой цвет),

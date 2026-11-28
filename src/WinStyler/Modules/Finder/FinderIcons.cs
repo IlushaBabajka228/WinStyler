@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Media;
 using WinStyler.Core.Icons;
 using WinStyler.Core.Settings;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Modules.Finder;
 
@@ -53,16 +54,16 @@ public static class Places
     /// <summary>Название папки для заголовка окна и боковой панели.</summary>
     public static string DisplayName(string path)
     {
-        if (path == Computer) return "Этот компьютер";
-        if (path == Recent) return "Недавние";
-        if (path == Trash) return "Корзина";
+        if (path == Computer) return L.T("Этот компьютер");
+        if (path == Recent) return L.T("Недавние");
+        if (path == Trash) return L.T("Корзина");
         if (TagOf(path) is { } tag) return TagStore.Name(tag);
-        if (Same(path, Desktop)) return "Рабочий стол";
-        if (Same(path, Downloads)) return "Загрузки";
-        if (Same(path, Documents)) return "Документы";
-        if (Same(path, Pictures)) return "Изображения";
-        if (Same(path, Music)) return "Музыка";
-        if (Same(path, Videos)) return "Видео";
+        if (Same(path, Desktop)) return L.T("Рабочий стол");
+        if (Same(path, Downloads)) return L.T("Загрузки");
+        if (Same(path, Documents)) return L.T("Документы");
+        if (Same(path, Pictures)) return L.T("Изображения");
+        if (Same(path, Music)) return L.T("Музыка");
+        if (Same(path, Videos)) return L.T("Видео");
         string trimmed = path.TrimEnd('\\');
         if (trimmed.Length <= 2) return DriveLabel(path);
         return Path.GetFileName(trimmed);
@@ -75,9 +76,9 @@ public static class Places
             var d = new DriveInfo(root);
             string letter = d.Name.TrimEnd('\\');
             string label = d.IsReady && !string.IsNullOrWhiteSpace(d.VolumeLabel) ? d.VolumeLabel
-                : d.DriveType == DriveType.Removable ? "USB-накопитель"
-                : d.DriveType == DriveType.Network ? "Сетевой диск"
-                : d.DriveType == DriveType.CDRom ? "Дисковод" : "Локальный диск";
+                : d.DriveType == DriveType.Removable ? L.T("USB-накопитель")
+                : d.DriveType == DriveType.Network ? L.T("Сетевой диск")
+                : d.DriveType == DriveType.CDRom ? L.T("Дисковод") : L.T("Локальный диск");
             return $"{label} ({letter})";
         }
         catch

@@ -10,6 +10,7 @@ using WinStyler.Core.Controls;
 using WinStyler.Core.Platform;
 using WinStyler.Core.Settings;
 using WinStyler.Core.Theming;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Modules.Finder;
 
@@ -36,7 +37,7 @@ public sealed class BatchRenameWindow : Window
     public BatchRenameWindow(List<string> paths)
     {
         _paths = paths.OrderBy(p => Path.GetFileName(p.TrimEnd('\\')), Comparer<string>.Create(FileOperations.CompareNatural)).ToList();
-        Title = "Переименовать";
+        Title = L.T("Переименовать");
         Width = 500;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
@@ -66,16 +67,16 @@ public sealed class BatchRenameWindow : Window
         var root = new StackPanel { Margin = new Thickness(22, 16, 22, 20) };
         root.Children.Add(new TextBlock
         {
-            Text = $"Переименовать {FileOperations.Plural(_paths.Count, "объект", "объекта", "объектов")}",
+            Text = L.F("Переименовать {0}", FileOperations.Plural(_paths.Count, L.T("объект"), L.T("объекта"), L.T("объектов"))),
             FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 14),
         });
 
-        BuildSegments(_modeBar, new[] { "Заменить текст", "Добавить текст", "Формат" }, i => { _mode = (Mode)i; BuildFields(); Update(); }, 0);
+        BuildSegments(_modeBar, new[] { L.T("Заменить текст"), L.T("Добавить текст"), L.T("Формат") }, i => { _mode = (Mode)i; BuildFields(); Update(); }, 0);
         root.Children.Add(_modeBar);
         _fields.Margin = new Thickness(0, 14, 0, 0);
         root.Children.Add(_fields);
 
-        root.Children.Add(new TextBlock { Text = "Результат", FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 16, 0, 6) });
+        root.Children.Add(new TextBlock { Text = L.T("Результат"), FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 16, 0, 6) });
         var previewBox = new Border
         {
             CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 10, 6), MaxHeight = 210,
@@ -87,8 +88,8 @@ public sealed class BatchRenameWindow : Window
         root.Children.Add(_error);
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
-        var cancel = new Button { Content = "Отмена", Style = (Style)FindResource("MacButton"), MinWidth = 90, Margin = new Thickness(0, 0, 8, 0), IsCancel = true };
-        _ok = new Button { Content = "Переименовать", Style = (Style)FindResource("AccentButton"), MinWidth = 120, IsDefault = true };
+        var cancel = new Button { Content = L.T("Отмена"), Style = (Style)FindResource("MacButton"), MinWidth = 90, Margin = new Thickness(0, 0, 8, 0), IsCancel = true };
+        _ok = new Button { Content = L.T("Переименовать"), Style = (Style)FindResource("AccentButton"), MinWidth = 120, IsDefault = true };
         cancel.Click += (_, _) => DialogResult = false;
         _ok.Click += (_, _) => Apply();
         buttons.Children.Add(cancel);
@@ -154,11 +155,11 @@ public sealed class BatchRenameWindow : Window
         }
         void Where()
         {
-            BuildSegments(_whereBar, new[] { "После имени", "Перед именем" }, i => { _before = i == 1; Update(); }, _before ? 1 : 0);
+            BuildSegments(_whereBar, new[] { L.T("После имени"), L.T("Перед именем") }, i => { _before = i == 1; Update(); }, _before ? 1 : 0);
             var g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
             g.ColumnDefinitions.Add(new ColumnDefinition());
-            g.Children.Add(new TextBlock { Text = "Куда", VerticalAlignment = VerticalAlignment.Center }.WithResource(TextBlock.ForegroundProperty, "Theme.SubText"));
+            g.Children.Add(new TextBlock { Text = L.T("Куда"), VerticalAlignment = VerticalAlignment.Center }.WithResource(TextBlock.ForegroundProperty, "Theme.SubText"));
             if (_whereBar.Parent is Panel old) old.Children.Remove(_whereBar);
             Grid.SetColumn(_whereBar, 1);
             g.Children.Add(_whereBar);
@@ -168,18 +169,18 @@ public sealed class BatchRenameWindow : Window
         switch (_mode)
         {
             case Mode.Replace:
-                Labeled("Найти", _find);
-                Labeled("Заменить на", _replace);
+                Labeled(L.T("Найти"), _find);
+                Labeled(L.T("Заменить на"), _replace);
                 Dispatcher.BeginInvoke(() => _find.Focus());
                 break;
             case Mode.Add:
-                Labeled("Текст", _add);
+                Labeled(L.T("Текст"), _add);
                 Where();
                 Dispatcher.BeginInvoke(() => _add.Focus());
                 break;
             default:
-                Labeled("Имя", _base);
-                Labeled("Начать с номера", _start);
+                Labeled(L.T("Имя"), _base);
+                Labeled(L.T("Начать с номера"), _start);
                 Where();
                 Dispatcher.BeginInvoke(() => { _base.Focus(); _base.SelectAll(); });
                 break;
@@ -215,15 +216,15 @@ public sealed class BatchRenameWindow : Window
     private string? Problem(List<string> names)
     {
         var bad = Path.GetInvalidFileNameChars();
-        if (names.Any(n => n.Trim().Length == 0 || n.StartsWith('.') && n.Length == 1)) return "Имя не может быть пустым.";
-        if (names.Any(n => n.IndexOfAny(bad) >= 0)) return "Имя не может содержать символы  \\ / : * ? \" < > |";
-        if (names.GroupBy(n => n, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1)) return "Получаются одинаковые имена.";
+        if (names.Any(n => n.Trim().Length == 0 || n.StartsWith('.') && n.Length == 1)) return L.T("Имя не может быть пустым.");
+        if (names.Any(n => n.IndexOfAny(bad) >= 0)) return L.T("Имя не может содержать символы  \\ / : * ? \" < > |");
+        if (names.GroupBy(n => n, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1)) return L.T("Получаются одинаковые имена.");
         var own = _paths.Select(p => p.TrimEnd('\\')).ToHashSet(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < names.Count; i++)
         {
             string target = Path.Combine(Path.GetDirectoryName(_paths[i].TrimEnd('\\'))!, names[i]);
             if (!own.Contains(target) && (File.Exists(target) || Directory.Exists(target)))
-                return $"«{names[i]}» уже существует.";
+                return L.F("«{0}» уже существует.", names[i]);
         }
         return null;
     }
@@ -249,7 +250,7 @@ public sealed class BatchRenameWindow : Window
             _preview.Children.Add(row);
         }
         if (names.Count > 60)
-            _preview.Children.Add(new TextBlock { Text = $"…и ещё {names.Count - 60}", FontSize = 12, Margin = new Thickness(0, 4, 0, 0) }.WithResource(TextBlock.ForegroundProperty, "Theme.SubText"));
+            _preview.Children.Add(new TextBlock { Text = L.F("…и ещё {0}", names.Count - 60), FontSize = 12, Margin = new Thickness(0, 4, 0, 0) }.WithResource(TextBlock.ForegroundProperty, "Theme.SubText"));
 
         string? problem = Problem(names);
         _error.Text = problem ?? "";
@@ -291,7 +292,7 @@ public sealed class BatchRenameWindow : Window
                 }
                 catch { /* ignore */ }
             }
-            MessageBox.Show(this, $"Не удалось переименовать:\n{ex.Message}", "Переименовать", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, L.F("Не удалось переименовать:\n{0}", ex.Message), L.T("Переименовать"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 }

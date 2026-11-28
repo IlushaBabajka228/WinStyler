@@ -7,6 +7,7 @@ using System.Windows.Media.Animation;
 using WinStyler.Core.Interop;
 using WinStyler.Core.Settings;
 using WinStyler.Core.Theming;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Core.Controls;
 
@@ -124,10 +125,10 @@ public sealed class MacDialog : Window
     }
 
     /// <summary>Спросить подтверждение. destructive — главная кнопка красная (удаление).</summary>
-    public static bool Confirm(Window? owner, string title, string text, string ok, bool destructive = false, string cancel = "Отмена") =>
-        Run(owner, new MacDialog(title, text, ok, cancel, destructive));
+    public static bool Confirm(Window? owner, string title, string text, string ok, bool destructive = false, string? cancel = null) =>
+        Run(owner, new MacDialog(title, text, ok, cancel ?? L.T("Отмена"), destructive));
 
     /// <summary>Просто сообщение с кнопкой «ОК».</summary>
     public static void Alert(Window? owner, string title, string text = "") =>
-        Run(owner, new MacDialog(title, text, "ОК", null, false));
+        Run(owner, new MacDialog(title, text, L.T("ОК"), null, false));
 }

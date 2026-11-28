@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using System.Windows.Media;
 using WinStyler.Core.Settings;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Modules.Finder;
 
@@ -23,13 +24,13 @@ public static class TagStore
 
     public static string Name(TagColor c) => c switch
     {
-        TagColor.Red => "Красный",
-        TagColor.Orange => "Оранжевый",
-        TagColor.Yellow => "Жёлтый",
-        TagColor.Green => "Зелёный",
-        TagColor.Blue => "Синий",
-        TagColor.Purple => "Фиолетовый",
-        _ => "Серый",
+        TagColor.Red => L.T("Красный"),
+        TagColor.Orange => L.T("Оранжевый"),
+        TagColor.Yellow => L.T("Жёлтый"),
+        TagColor.Green => L.T("Зелёный"),
+        TagColor.Blue => L.T("Синий"),
+        TagColor.Purple => L.T("Фиолетовый"),
+        _ => L.T("Серый"),
     };
 
     private static readonly Dictionary<TagColor, SolidColorBrush> Brushes = new();

@@ -13,6 +13,7 @@ using WinStyler.Core.Platform;
 using WinStyler.Core.Settings;
 using WinStyler.Core.Theming;
 using WinStyler.Modules.MenuBar.Flyouts;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Modules.MenuBar;
 
@@ -241,7 +242,7 @@ public partial class MenuBarWindow : Window
     {
         if (!M.ShowAppName) return;
         var h = _foreground.Current;
-        AppNameText.Text = h == IntPtr.Zero ? "Рабочий стол" : WindowWatcher.Tracker.NameForWindow(h);
+        AppNameText.Text = h == IntPtr.Zero ? L.T("Рабочий стол") : WindowWatcher.Tracker.NameForWindow(h);
     }
 
     public void UpdateStatus()
@@ -405,18 +406,18 @@ public partial class MenuBarWindow : Window
     // =====================================================================
 
     private void Logo_Click(object sender, RoutedEventArgs e) => ToggleMenu(LogoButton, () => new MacMenu()
-        .Item("Об этом компьютере", () => ShellActions.Open("ms-settings:about"))
+        .Item(L.T("Об этом компьютере"), () => ShellActions.Open("ms-settings:about"))
         .Separator()
-        .Item("Параметры Windows…", () => ShellActions.Open("ms-settings:"), "Win+I")
-        .Item("Настройки WinStyler…", () => Shell.OpenSettings())
-        .Item("Диспетчер задач", () => ShellActions.Open("taskmgr.exe"), "Ctrl+Shift+Esc")
+        .Item(L.T("Параметры Windows…"), () => ShellActions.Open("ms-settings:"), "Win+I")
+        .Item(L.T("Настройки WinStyler…"), () => Shell.OpenSettings())
+        .Item(L.T("Диспетчер задач"), () => ShellActions.Open("taskmgr.exe"), "Ctrl+Shift+Esc")
         .Separator()
-        .Item("Режим сна", PowerActions.Sleep)
-        .Item("Перезагрузить…", () => Confirm("Перезагрузить компьютер?", PowerActions.Restart))
-        .Item("Выключить…", () => Confirm("Выключить компьютер?", PowerActions.ShutDown))
+        .Item(L.T("Режим сна"), PowerActions.Sleep)
+        .Item(L.T("Перезагрузить…"), () => Confirm(L.T("Перезагрузить компьютер?"), PowerActions.Restart))
+        .Item(L.T("Выключить…"), () => Confirm(L.T("Выключить компьютер?"), PowerActions.ShutDown))
         .Separator()
-        .Item("Заблокировать экран", PowerActions.Lock, "Win+L")
-        .Item("Выйти из системы…", () => Confirm("Выйти из учётной записи? Несохранённые данные будут потеряны.", PowerActions.SignOut)));
+        .Item(L.T("Заблокировать экран"), PowerActions.Lock, "Win+L")
+        .Item(L.T("Выйти из системы…"), () => Confirm(L.T("Выйти из учётной записи? Несохранённые данные будут потеряны."), PowerActions.SignOut)));
 
     private static void Confirm(string text, Action action)
     {
@@ -433,19 +434,19 @@ public partial class MenuBarWindow : Window
         var m = new MacMenu();
         if (group == null)
         {
-            m.Item("Открыть Проводник", () => ShellActions.Open("explorer.exe"))
-             .Item("Настройки WinStyler…", () => Shell.OpenSettings());
+            m.Item(L.T("Открыть Проводник"), () => ShellActions.Open("explorer.exe"))
+             .Item(L.T("Настройки WinStyler…"), () => Shell.OpenSettings());
         }
         else
         {
-            m.Item($"Новое окно «{name}»", () => ShellActions.Open(group.LaunchPath))
+            m.Item(L.F("Новое окно «{0}»", name), () => ShellActions.Open(group.LaunchPath))
              .Separator()
-             .Item("Свернуть окно", () => ShellActions.Minimize(hwnd))
-             .Item($"Скрыть «{name}»", () => group.Windows.ForEach(ShellActions.Minimize))
-             .Item("Закрыть окно", () => ShellActions.Close(hwnd), "Alt+F4")
+             .Item(L.T("Свернуть окно"), () => ShellActions.Minimize(hwnd))
+             .Item(L.F("Скрыть «{0}»", name), () => group.Windows.ForEach(ShellActions.Minimize))
+             .Item(L.T("Закрыть окно"), () => ShellActions.Close(hwnd), "Alt+F4")
              .Separator()
-             .Item($"Завершить «{name}»", () => group.Windows.ForEach(ShellActions.Close))
-             .Item("Завершить принудительно", () => ShellActions.Kill(group.Pids));
+             .Item(L.F("Завершить «{0}»", name), () => group.Windows.ForEach(ShellActions.Close))
+             .Item(L.T("Завершить принудительно"), () => ShellActions.Kill(group.Pids));
         }
         return m;
     });

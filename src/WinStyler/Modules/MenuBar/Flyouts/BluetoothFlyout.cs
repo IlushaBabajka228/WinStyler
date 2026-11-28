@@ -3,6 +3,7 @@ using Windows.Devices.Radios;
 using WinStyler.Core.Controls;
 using WinStyler.Core.Platform;
 using static WinStyler.Core.Controls.FlyoutUi;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Modules.MenuBar.Flyouts;
 
@@ -35,9 +36,9 @@ public sealed class BluetoothFlyout : FlyoutWindow
 
         if (on)
         {
-            _root.Children.Add(Section("Устройства"));
+            _root.Children.Add(Section(L.T("Устройства")));
             var list = new StackPanel();
-            list.Children.Add(Row(null, "Загрузка…"));
+            list.Children.Add(Row(null, L.T("Загрузка…")));
             _root.Children.Add(list);
             AddFooter();
 
@@ -46,14 +47,14 @@ public sealed class BluetoothFlyout : FlyoutWindow
             foreach (var d in devices.Take(12))
             {
                 list.Children.Add(Row(IconCircle("", d.Connected, 26), d.Name,
-                    d.Connected ? "Подключено" : "Не подключено",
+                    d.Connected ? L.T("Подключено") : L.T("Не подключено"),
                     click: () => { ShellActions.Open("ms-settings:bluetooth"); Close(); }));
             }
-            if (devices.Count == 0) list.Children.Add(Row(null, "Нет сопряжённых устройств"));
+            if (devices.Count == 0) list.Children.Add(Row(null, L.T("Нет сопряжённых устройств")));
         }
         else
         {
-            var off = Text(_radio == null ? "Bluetooth-адаптер не найден" : "Bluetooth выключен", 12.5, sub: true);
+            var off = Text(_radio == null ? L.T("Bluetooth-адаптер не найден") : L.T("Bluetooth выключен"), 12.5, sub: true);
             off.Margin = new System.Windows.Thickness(8, 0, 8, 6);
             _root.Children.Add(off);
             AddFooter();
@@ -63,7 +64,7 @@ public sealed class BluetoothFlyout : FlyoutWindow
     private void AddFooter()
     {
         _root.Children.Add(Divider());
-        _root.Children.Add(Link("Добавить устройство…", () => { ShellActions.Open("ms-settings:connecteddevices"); Close(); }));
-        _root.Children.Add(Link("Настройки Bluetooth…", () => { ShellActions.Open("ms-settings:bluetooth"); Close(); }));
+        _root.Children.Add(Link(L.T("Добавить устройство…"), () => { ShellActions.Open("ms-settings:connecteddevices"); Close(); }));
+        _root.Children.Add(Link(L.T("Настройки Bluetooth…"), () => { ShellActions.Open("ms-settings:bluetooth"); Close(); }));
     }
 }

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using WinStyler.Core.Interop;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Core.Platform;
 
@@ -90,5 +91,5 @@ public static class ProcessService
     }
 
     public static string FormatMemory(long bytes) =>
-        bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} ГБ" : $"{bytes / (1L << 20)} МБ";
+        bytes >= 1L << 30 ? L.F("{0:0.0} ГБ", bytes / (double)(1L << 30)) : L.F("{0} МБ", bytes / (1L << 20));
 }

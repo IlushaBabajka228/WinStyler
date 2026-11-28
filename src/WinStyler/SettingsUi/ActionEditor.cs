@@ -9,6 +9,7 @@ using WinStyler.Core.Interop;
 using WinStyler.Core.Settings;
 using WinStyler.Core.Theming;
 using WinStyler.Modules.Actions;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.SettingsUi;
 
@@ -32,29 +33,29 @@ public sealed class ActionEditor : Window
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
 
         var panel = new StackPanel { Width = 380, Margin = new Thickness(22, 18, 22, 16) };
-        panel.Children.Add(new TextBlock { Text = isNew ? "Новая кнопка или бинд" : "Кнопка или бинд", FontWeight = FontWeights.SemiBold, FontSize = 14 }
+        panel.Children.Add(new TextBlock { Text = isNew ? L.T("Новая кнопка или бинд") : L.T("Кнопка или бинд"), FontWeight = FontWeights.SemiBold, FontSize = 14 }
             .WithResource(TextBlock.ForegroundProperty, "Theme.Text"));
 
-        var title = Row(panel, "Название", a.Title, 336);
-        var label = Row(panel, "Значок в строке меню (текст или эмодзи)", a.Label, 120);
+        var title = Row(panel, L.T("Название"), a.Title, 336);
+        var label = Row(panel, L.T("Значок в строке меню (текст или эмодзи)"), a.Label, 120);
 
         var targetRow = new DockPanel();
-        var browse = new Button { Content = "Обзор…", Style = SettingsPage.Res<Style>("MacButton"), Margin = new Thickness(8, 0, 0, 0) };
+        var browse = new Button { Content = L.T("Обзор…"), Style = SettingsPage.Res<Style>("MacButton"), Margin = new Thickness(8, 0, 0, 0) };
         DockPanel.SetDock(browse, Dock.Right);
         targetRow.Children.Add(browse);
         var target = StylePage.Field(a.Target, double.NaN);
         targetRow.Children.Add(target);
-        Caption(panel, "Что открыть: программа, файл, папка, ссылка или команда");
+        Caption(panel, L.T("Что открыть: программа, файл, папка, ссылка или команда"));
         panel.Children.Add(targetRow);
         browse.Click += (_, _) =>
         {
-            var dlg = new OpenFileDialog { Title = "Что запускать", Filter = "Программы и файлы|*.*" };
+            var dlg = new OpenFileDialog { Title = L.T("Что запускать"), Filter = L.T("Программы и файлы|*.*") };
             if (dlg.ShowDialog(this) == true) Text(target).Text = dlg.FileName;
         };
 
-        var args = Row(panel, "Параметры (необязательно)", a.Arguments ?? "", 336);
+        var args = Row(panel, L.T("Параметры (необязательно)"), a.Arguments ?? "", 336);
 
-        Caption(panel, "Горячая клавиша — нажмите сочетание (Backspace — убрать)");
+        Caption(panel, L.T("Горячая клавиша — нажмите сочетание (Backspace — убрать)"));
         var hotkey = StylePage.Field(a.Hotkey, 200);
         var hk = Text(hotkey);
         hk.IsReadOnly = true;
@@ -68,7 +69,7 @@ public sealed class ActionEditor : Window
             if (HotkeyService.Format(Keyboard.Modifiers, key) is string combo)
             {
                 if (Keyboard.Modifiers == ModifierKeys.None || Keyboard.Modifiers == ModifierKeys.Shift)
-                    hk.Text = "Нужен Ctrl, Alt или Win";
+                    hk.Text = L.T("Нужен Ctrl, Alt или Win");
                 else hk.Text = combo;
             }
         };
@@ -79,12 +80,12 @@ public sealed class ActionEditor : Window
         var showRow = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
         DockPanel.SetDock(show, Dock.Right);
         showRow.Children.Add(show);
-        showRow.Children.Add(new TextBlock { Text = "Показывать кнопку в строке меню", VerticalAlignment = VerticalAlignment.Center }.WithResource(TextBlock.ForegroundProperty, "Theme.Text"));
+        showRow.Children.Add(new TextBlock { Text = L.T("Показывать кнопку в строке меню"), VerticalAlignment = VerticalAlignment.Center }.WithResource(TextBlock.ForegroundProperty, "Theme.Text"));
         panel.Children.Add(showRow);
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
-        var cancel = new Button { Content = "Отмена", Style = SettingsPage.Res<Style>("MacButton"), MinWidth = 90 };
-        var save = new Button { Content = "Сохранить", Style = SettingsPage.Res<Style>("AccentButton"), MinWidth = 90, Margin = new Thickness(8, 0, 0, 0) };
+        var cancel = new Button { Content = L.T("Отмена"), Style = SettingsPage.Res<Style>("MacButton"), MinWidth = 90 };
+        var save = new Button { Content = L.T("Сохранить"), Style = SettingsPage.Res<Style>("AccentButton"), MinWidth = 90, Margin = new Thickness(8, 0, 0, 0) };
         cancel.Click += (_, _) => Close();
         save.Click += (_, _) =>
         {

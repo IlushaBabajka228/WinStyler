@@ -8,6 +8,7 @@ using System.Windows.Threading;
 using WinStyler.Core.Controls;
 using WinStyler.Core.Platform;
 using WinStyler.Core.Settings;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Modules.Finder;
 
@@ -188,7 +189,7 @@ public partial class FinderWindow
         }
         catch (Exception ex)
         {
-            Alert($"Не удалось открыть «{entry.Name}»:\n{ex.Message}");
+            Alert(L.F("Не удалось открыть «{0}»:\n{1}", entry.Name, ex.Message));
         }
     }
 
@@ -286,7 +287,7 @@ public partial class FinderWindow
         if (name.Length == 0 || name == entry.Name) return;
         if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
         {
-            Alert("Имя не может содержать символы  \\ / : * ? \" < > |");
+            Alert(L.T("Имя не может содержать символы  \\ / : * ? \" < > |"));
             return;
         }
         try
@@ -299,7 +300,7 @@ public partial class FinderWindow
         }
         catch (Exception ex)
         {
-            Alert($"Не удалось переименовать «{entry.Name}»:\n{ex.Message}");
+            Alert(L.F("Не удалось переименовать «{0}»:\n{1}", entry.Name, ex.Message));
         }
     }
 
@@ -315,14 +316,14 @@ public partial class FinderWindow
     {
         if (!CanWriteHere) return;
         string dir = CurrentFolder;
-        string path = Path.Combine(dir, FileOperations.UniqueName(dir, "Новая папка"));
+        string path = Path.Combine(dir, FileOperations.UniqueName(dir, L.T("Новая папка")));
         try
         {
             Directory.CreateDirectory(path);
         }
         catch (Exception ex)
         {
-            Alert($"Не удалось создать папку:\n{ex.Message}");
+            Alert(L.F("Не удалось создать папку:\n{0}", ex.Message));
             return;
         }
         _pendingRename = path;
@@ -469,29 +470,29 @@ public partial class FinderWindow
         if (one && e.IsDrive) { ShowDriveMenu(e); return; }
 
         var m = new MacMenu();
-        m.Item("Открыть", () => OpenSelection(), "Enter");
-        if (folder) m.Item("Открыть в новом окне", () => Finder.Open(e.Path), "Ctrl+Enter");
-        if (one && !e.IsFolder) m.Item("Открыть с помощью…", () => FileOperations.OpenWith(e.Path));
-        m.Item("Быстрый просмотр", ToggleQuickLook, "Пробел");
+        m.Item(L.T("Открыть"), () => OpenSelection(), "Enter");
+        if (folder) m.Item(L.T("Открыть в новом окне"), () => Finder.Open(e.Path), "Ctrl+Enter");
+        if (one && !e.IsFolder) m.Item(L.T("Открыть с помощью…"), () => FileOperations.OpenWith(e.Path));
+        m.Item(L.T("Быстрый просмотр"), ToggleQuickLook, L.T("Пробел"));
         m.Separator();
         if (!e.IsDrive)
         {
-            if (one) m.Item("Переименовать", () => BeginRename(e), "F2");
-            m.Item("Копировать", () => CopyToClipboard(cut: false), "Ctrl+C");
-            m.Item("Вырезать", () => CopyToClipboard(cut: true), "Ctrl+X");
-            if (!IsSearching) m.Item("Дублировать", Duplicate, "Ctrl+D");
+            if (one) m.Item(L.T("Переименовать"), () => BeginRename(e), "F2");
+            m.Item(L.T("Копировать"), () => CopyToClipboard(cut: false), "Ctrl+C");
+            m.Item(L.T("Вырезать"), () => CopyToClipboard(cut: true), "Ctrl+X");
+            if (!IsSearching) m.Item(L.T("Дублировать"), Duplicate, "Ctrl+D");
         }
-        m.Item("Скопировать путь", CopyPaths, "Ctrl+Shift+C");
+        m.Item(L.T("Скопировать путь"), CopyPaths, "Ctrl+Shift+C");
         var quick = QuickActionsFor(sel).ToList();
         if (quick.Count > 0)
         {
-            m.Separator().Header("Быстрые действия");
-            foreach (var (_, title, act) in quick) m.Item(title, act, title == "Конвертировать" ? "›" : null);
+            m.Separator().Header(L.T("Быстрые действия"));
+            foreach (var (_, title, act) in quick) m.Item(title, act, title == L.T("Конвертировать") ? "›" : null);
         }
         var taggable = sel.Where(s => !s.IsDrive && !Places.IsVirtual(s.Path)).Select(s => s.Path).ToList();
         if (taggable.Count > 0)
         {
-            m.Separator().Header("Теги");
+            m.Separator().Header(L.T("Теги"));
             var dots = TagDots(taggable, 13, center: false, afterClick: () => m.CloseMenu());
             dots.Margin = new Thickness(8, 0, 8, 4);
             m.Custom(dots);
@@ -499,17 +500,17 @@ public partial class FinderWindow
         m.Separator();
         if (folder)
         {
-            if (IsFavorite(e.Path)) m.Item("Убрать из бокового меню", () => RemoveFavorite(e.Path));
-            else m.Item("Добавить в боковое меню", () => AddFavorite(e.Path));
-            m.Item("Открыть в Терминале", () => OpenTerminal(e.Path));
+            if (IsFavorite(e.Path)) m.Item(L.T("Убрать из бокового меню"), () => RemoveFavorite(e.Path));
+            else m.Item(L.T("Добавить в боковое меню"), () => AddFavorite(e.Path));
+            m.Item(L.T("Открыть в Терминале"), () => OpenTerminal(e.Path));
         }
-        if ((IsSearching || Places.IsVirtual(_path)) && one && !e.IsDrive) m.Item("Показать папку с файлом", () => Navigate(Path.GetDirectoryName(e.Path)!, select: e.Path));
-        if (one) m.Item("Показать в Проводнике Windows", () => ShowInWindowsExplorer(e));
-        if (one) m.Item("Свойства", () => FileOperations.ShowProperties(e.Path), "Alt+Enter");
+        if ((IsSearching || Places.IsVirtual(_path)) && one && !e.IsDrive) m.Item(L.T("Показать папку с файлом"), () => Navigate(Path.GetDirectoryName(e.Path)!, select: e.Path));
+        if (one) m.Item(L.T("Показать в Проводнике Windows"), () => ShowInWindowsExplorer(e));
+        if (one) m.Item(L.T("Свойства"), () => FileOperations.ShowProperties(e.Path), "Alt+Enter");
         // Всё остальное из меню Windows (архиваторы, Git, Defender, «Отправить»…) — отдельным меню.
         var shellPaths = sel.Where(s => !Places.IsVirtual(s.Path)).Select(s => s.Path).ToList();
         if (shellPaths.Count > 0)
-            m.Item("Другие параметры", () =>
+            m.Item(L.T("Другие параметры"), () =>
             {
                 var more = new MacMenu();
                 AddShellEntries(more, ShellEntries(shellPaths));
@@ -518,7 +519,7 @@ public partial class FinderWindow
         if (!e.IsDrive)
         {
             m.Separator();
-            m.Item("Переместить в корзину", TrashSelection, "Delete");
+            m.Item(L.T("Переместить в корзину"), TrashSelection, "Delete");
         }
         m.ShowAtCursor(ContentHost);
     }
@@ -527,38 +528,38 @@ public partial class FinderWindow
     {
         string dir = CurrentFolder;
         var m = new MacMenu();
-        m.Item("Новая папка", NewFolder, "Ctrl+Shift+N", enabled: CanWriteHere);
-        m.Item("Новый текстовый файл", NewTextFile, enabled: CanWriteHere);
-        m.Item("Вставить", Paste, "Ctrl+V", enabled: CanWriteHere && ClipboardHasFiles());
+        m.Item(L.T("Новая папка"), NewFolder, "Ctrl+Shift+N", enabled: CanWriteHere);
+        m.Item(L.T("Новый текстовый файл"), NewTextFile, enabled: CanWriteHere);
+        m.Item(L.T("Вставить"), Paste, "Ctrl+V", enabled: CanWriteHere && ClipboardHasFiles());
 
-        m.Separator().Header("Вид");
-        m.Item("Значки", () => SetView(FinderView.Icons), "Ctrl+1", check: _view == FinderView.Icons);
-        m.Item("Список", () => SetView(FinderView.List), "Ctrl+2", check: _view == FinderView.List);
-        m.Item("Колонки", () => SetView(FinderView.Columns), "Ctrl+3", check: _view == FinderView.Columns);
+        m.Separator().Header(L.T("Вид"));
+        m.Item(L.T("Значки"), () => SetView(FinderView.Icons), "Ctrl+1", check: _view == FinderView.Icons);
+        m.Item(L.T("Список"), () => SetView(FinderView.List), "Ctrl+2", check: _view == FinderView.List);
+        m.Item(L.T("Колонки"), () => SetView(FinderView.Columns), "Ctrl+3", check: _view == FinderView.Columns);
 
-        m.Separator().Header("Сортировка");
-        foreach (var (label, sort) in new[] { ("По имени", FinderSort.Name), ("По дате изменения", FinderSort.Modified), ("По размеру", FinderSort.Size), ("По типу", FinderSort.Kind) })
+        m.Separator().Header(L.T("Сортировка"));
+        foreach (var (label, sort) in new[] { (L.T("По имени"), FinderSort.Name), (L.T("По дате изменения"), FinderSort.Modified), (L.T("По размеру"), FinderSort.Size), (L.T("По типу"), FinderSort.Kind) })
             m.Item(label, () => { X.SortBy = sort; ApplySort(); }, check: X.SortBy == sort);
-        m.Item("По убыванию", () => { X.SortDescending = !X.SortDescending; ApplySort(); }, check: X.SortDescending);
-        m.Item("Папки в начале", () => { X.FoldersFirst = !X.FoldersFirst; ApplySort(); }, check: X.FoldersFirst);
+        m.Item(L.T("По убыванию"), () => { X.SortDescending = !X.SortDescending; ApplySort(); }, check: X.SortDescending);
+        m.Item(L.T("Папки в начале"), () => { X.FoldersFirst = !X.FoldersFirst; ApplySort(); }, check: X.FoldersFirst);
 
         m.Separator();
-        m.Item("Показывать скрытые файлы", ToggleHidden, "Ctrl+Shift+.", check: X.ShowHidden);
-        m.Item("Показывать расширения", () => { X.ShowExtensions = !X.ShowExtensions; SettingsStore.NotifyChanged(); }, check: X.ShowExtensions);
-        m.Item("Размеры папок в списке", () => { X.FolderSizes = !X.FolderSizes; SettingsStore.SaveSoon(); Reload(); }, check: X.FolderSizes);
-        m.Item("Панель сведений", ToggleInfoPane, "Ctrl+Shift+P", check: X.ShowInfoPane);
+        m.Item(L.T("Показывать скрытые файлы"), ToggleHidden, "Ctrl+Shift+.", check: X.ShowHidden);
+        m.Item(L.T("Показывать расширения"), () => { X.ShowExtensions = !X.ShowExtensions; SettingsStore.NotifyChanged(); }, check: X.ShowExtensions);
+        m.Item(L.T("Размеры папок в списке"), () => { X.FolderSizes = !X.FolderSizes; SettingsStore.SaveSoon(); Reload(); }, check: X.FolderSizes);
+        m.Item(L.T("Панель сведений"), ToggleInfoPane, "Ctrl+Shift+P", check: X.ShowInfoPane);
 
         m.Separator();
         if (!Places.IsVirtual(dir))
         {
-            m.Item("Открыть в Терминале", () => OpenTerminal(dir));
-            m.Item("Открыть в Проводнике Windows", () => ShellActions.Open("explorer.exe", $"\"{dir}\""));
-            m.Item("Перейти к папке…", ShowGoTo, "Ctrl+L");
-            m.Item("Свойства папки", () => FileOperations.ShowProperties(dir), "Ctrl+I");
+            m.Item(L.T("Открыть в Терминале"), () => OpenTerminal(dir));
+            m.Item(L.T("Открыть в Проводнике Windows"), () => ShellActions.Open("explorer.exe", $"\"{dir}\""));
+            m.Item(L.T("Перейти к папке…"), ShowGoTo, "Ctrl+L");
+            m.Item(L.T("Свойства папки"), () => FileOperations.ShowProperties(dir), "Ctrl+I");
         }
-        else m.Item("Открыть в Проводнике Windows", () => ShellActions.Open("explorer.exe", "shell:MyComputerFolder"));
-        m.Item("Обновить", Refresh, "F5");
-        if (dir == Places.Trash) m.Separator().Item("Очистить Корзину…", EmptyTrash, enabled: _items.Count > 0);
+        else m.Item(L.T("Открыть в Проводнике Windows"), () => ShellActions.Open("explorer.exe", "shell:MyComputerFolder"));
+        m.Item(L.T("Обновить"), Refresh, "F5");
+        if (dir == Places.Trash) m.Separator().Item(L.T("Очистить Корзину…"), EmptyTrash, enabled: _items.Count > 0);
 
         if (anchor != null) m.ShowBelow(anchor, 6, alignRight: true);
         else m.ShowAtCursor(ContentHost);
@@ -571,13 +572,13 @@ public partial class FinderWindow
         var m = new MacMenu();
         if (paths.Count == 0)
         {
-            m.Header("Выберите файлы, чтобы поставить тег");
-            m.Separator().Header("Показать файлы с тегом");
+            m.Header(L.T("Выберите файлы, чтобы поставить тег"));
+            m.Separator().Header(L.T("Показать файлы с тегом"));
             foreach (var c in TagStore.All) m.Item(TagStore.Name(c), () => Navigate(Places.TagPath(c)));
         }
         else
         {
-            m.Header(paths.Count == 1 ? "Теги для «" + Path.GetFileName(paths[0].TrimEnd('\\')) + "»" : "Теги для " + FileOperations.Plural(paths.Count, "объекта", "объектов", "объектов"));
+            m.Header(paths.Count == 1 ? L.T("Теги для «") + Path.GetFileName(paths[0].TrimEnd('\\')) + "»" : L.T("Теги для ") + FileOperations.Plural(paths.Count, L.T("объекта"), L.T("объектов"), L.T("объектов")));
             var dots = TagDots(paths, 16, center: false, afterClick: () => m.CloseMenu());
             dots.Margin = new Thickness(8, 2, 8, 6);
             m.Custom(dots);

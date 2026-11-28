@@ -10,6 +10,7 @@ using WinStyler.Core.Controls;
 using WinStyler.Core.Platform;
 using WinStyler.Core.Settings;
 using WinStyler.Core.Theming;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Modules.Finder;
 
@@ -234,7 +235,7 @@ public partial class FinderWindow : Window
             if (path.Length == 2 && path[1] == ':') path += "\\";
             if (!Directory.Exists(path))
             {
-                Alert($"Папка «{path}» не найдена.");
+                Alert(L.F("Папка «{0}» не найдена.", path));
                 return;
             }
             path = Path.GetFullPath(path);
@@ -339,7 +340,7 @@ public partial class FinderWindow : Window
         catch (Exception ex)
         {
             list = new();
-            error = ex is UnauthorizedAccessException ? "Нет доступа к этой папке." : ex.Message;
+            error = ex is UnauthorizedAccessException ? L.T("Нет доступа к этой папке.") : ex.Message;
         }
         if (cts.IsCancellationRequested || !ReferenceEquals(path, _path) || IsSearching) return;
 
@@ -409,7 +410,7 @@ public partial class FinderWindow : Window
                 {
                     if (d.DriveType is DriveType.Fixed or DriveType.Removable && d.IsReady)
                     {
-                        extra = $"{FileOperations.FormatSize(d.AvailableFreeSpace)} свободно из {FileOperations.FormatSize(d.TotalSize)}";
+                        extra = L.F("{0} свободно из {1}", FileOperations.FormatSize(d.AvailableFreeSpace), FileOperations.FormatSize(d.TotalSize));
                         fill = d.TotalSize > 0 ? (d.TotalSize - d.TotalFreeSpace) / (double)d.TotalSize : -1;
                     }
                 }
@@ -425,7 +426,7 @@ public partial class FinderWindow : Window
             AttributesToSkip = hidden ? 0 : FileAttributes.Hidden | FileAttributes.System,
         };
         var dir = new DirectoryInfo(path);
-        if (!dir.Exists) throw new DirectoryNotFoundException($"Папка «{path}» не найдена.");
+        if (!dir.Exists) throw new DirectoryNotFoundException(L.F("Папка «{0}» не найдена.", path));
         foreach (var info in dir.EnumerateFileSystemInfos("*", options))
         {
             ct.ThrowIfCancellationRequested();
@@ -548,7 +549,7 @@ public partial class FinderWindow : Window
     private void UpdateChrome()
     {
         string folder = CurrentFolder;
-        string title = IsSearching ? $"Поиск «{SearchText.Text.Trim()}»" : Places.DisplayName(folder);
+        string title = IsSearching ? L.F("Поиск «{0}»", SearchText.Text.Trim()) : Places.DisplayName(folder);
         TitleText.Text = title;
         Title = title;
         BackButton.IsEnabled = _back.Count > 0;
@@ -608,10 +609,10 @@ public partial class FinderWindow : Window
         int selected = pane.Count(e => e.IsSelected);
         string text;
         if (IsSearching)
-            text = (_searchRunning ? "Поиск… " : "") + "Найдено: " + pane.Count;
+            text = (_searchRunning ? L.T("Поиск… ") : "") + L.T("Найдено: ") + pane.Count;
         else
         {
-            text = selected > 0 ? $"Выбрано {selected} из {pane.Count}" : FileOperations.Plural(pane.Count, "объект", "объекта", "объектов");
+            text = selected > 0 ? L.F("Выбрано {0} из {1}", selected, pane.Count) : FileOperations.Plural(pane.Count, L.T("объект"), L.T("объекта"), L.T("объектов"));
             // Сколько весит выделенное (папки — если их размер уже посчитан).
             long bytes = pane.Where(e => e.IsSelected && !e.IsDrive && e.Size > 0).Sum(e => e.Size);
             if (selected > 0 && bytes > 0) text += $" · {FileOperations.FormatSize(bytes)}";
@@ -626,7 +627,7 @@ public partial class FinderWindow : Window
                 try
                 {
                     var d = new DriveInfo(root);
-                    if (d.IsReady) free = FileOperations.FormatSize(d.AvailableFreeSpace) + " доступно";
+                    if (d.IsReady) free = FileOperations.FormatSize(d.AvailableFreeSpace) + L.T(" доступно");
                 }
                 catch { /* ignore */ }
                 _freeSpace[root] = fs = (DateTime.Now, free);
@@ -645,12 +646,12 @@ public partial class FinderWindow : Window
 
     private static IEnumerable<(string Path, string Title, string Glyph)> DefaultFavorites()
     {
-        yield return (Places.Desktop, "Рабочий стол", "");
-        yield return (Places.Downloads, "Загрузки", "");
-        yield return (Places.Documents, "Документы", "");
-        yield return (Places.Pictures, "Изображения", "");
-        yield return (Places.Music, "Музыка", "");
-        yield return (Places.Videos, "Видео", "");
+        yield return (Places.Desktop, L.T("Рабочий стол"), "");
+        yield return (Places.Downloads, L.T("Загрузки"), "");
+        yield return (Places.Documents, L.T("Документы"), "");
+        yield return (Places.Pictures, L.T("Изображения"), "");
+        yield return (Places.Music, L.T("Музыка"), "");
+        yield return (Places.Videos, L.T("Видео"), "");
         yield return (Places.Home, Environment.UserName, "");
         if (Places.OneDrive is { } od) yield return (od, "OneDrive", "");
     }
@@ -660,9 +661,9 @@ public partial class FinderWindow : Window
         SidebarPanel.Children.Clear();
         _sidebarItems.Clear();
 
-        if (SidebarSection("Избранное"))
+        if (SidebarSection(L.T("Избранное")))
         {
-            SidebarItem(Places.Recent, "Недавние", "");
+            SidebarItem(Places.Recent, L.T("Недавние"), "");
             foreach (var (p, title, glyph) in DefaultFavorites())
                 if (Directory.Exists(p) && !X.HiddenFavorites.Any(h => Places.Same(h, p)))
                     SidebarItem(p, title, glyph, favorite: true);
@@ -670,9 +671,9 @@ public partial class FinderWindow : Window
                 SidebarItem(p, Places.DisplayName(p), "", favorite: true);
         }
 
-        if (SidebarSection("Места"))
+        if (SidebarSection(L.T("Места")))
         {
-            SidebarItem(Places.Computer, "Этот компьютер", "");
+            SidebarItem(Places.Computer, L.T("Этот компьютер"), "");
             foreach (var d in DriveInfo.GetDrives())
             {
                 if (d.DriveType is DriveType.NoRootDirectory or DriveType.Unknown) continue;
@@ -685,10 +686,10 @@ public partial class FinderWindow : Window
                 };
                 SidebarItem(d.Name, Places.DriveLabel(d.Name), glyph, eject: d.DriveType is DriveType.Removable or DriveType.CDRom);
             }
-            SidebarItem(Places.Trash, "Корзина", "");
+            SidebarItem(Places.Trash, L.T("Корзина"), "");
         }
 
-        if (SidebarSection("Теги"))
+        if (SidebarSection(L.T("Теги")))
             foreach (var c in TagStore.All)
                 SidebarItem(Places.TagPath(c), TagStore.Name(c), "", tag: c);
 
@@ -744,7 +745,7 @@ public partial class FinderWindow : Window
             var ej = new TextBlock
             {
                 Text = "", FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 12, Cursor = Cursors.Hand,
-                VerticalAlignment = VerticalAlignment.Center, Opacity = 0.55, ToolTip = "Извлечь", Padding = new Thickness(4, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center, Opacity = 0.55, ToolTip = L.T("Извлечь"), Padding = new Thickness(4, 0, 0, 0),
             }.WithResource(TextBlock.ForegroundProperty, "Theme.Text");
             ej.MouseEnter += (_, _) => ej.Opacity = 1;
             ej.MouseLeave += (_, _) => ej.Opacity = 0.55;
@@ -820,7 +821,7 @@ public partial class FinderWindow : Window
         }
         catch (Exception ex)
         {
-            Alert($"Не удалось извлечь диск:\n{ex.Message}");
+            Alert(L.F("Не удалось извлечь диск:\n{0}", ex.Message));
         }
         _ = Task.Delay(1500).ContinueWith(_ => Dispatcher.BeginInvoke(BuildSidebar));
     }
@@ -846,22 +847,22 @@ public partial class FinderWindow : Window
         if (path == Places.Trash)
         {
             new MacMenu()
-                .Item("Открыть", () => Navigate(Places.Trash))
-                .Item("Открыть в новом окне", () => Finder.Open(Places.Trash))
+                .Item(L.T("Открыть"), () => Navigate(Places.Trash))
+                .Item(L.T("Открыть в новом окне"), () => Finder.Open(Places.Trash))
                 .Separator()
-                .Item("Очистить Корзину…", EmptyTrash)
+                .Item(L.T("Очистить Корзину…"), EmptyTrash)
                 .ShowAtCursor(item);
             return;
         }
         var menu = new MacMenu()
-            .Item("Открыть", () => Navigate(path))
-            .Item("Открыть в новом окне", () => Finder.Open(path));
+            .Item(L.T("Открыть"), () => Navigate(path))
+            .Item(L.T("Открыть в новом окне"), () => Finder.Open(path));
         if (!Places.IsVirtual(path))
         {
-            menu.Item("Показать в Проводнике Windows", () => ShellActions.Open("explorer.exe", $"\"{path}\""))
-                .Item("Открыть в Терминале", () => OpenTerminal(path));
-            if (favorite) menu.Separator().Item("Убрать из бокового меню", () => RemoveFavorite(path));
-            menu.Separator().Item("Свойства", () => FileOperations.ShowProperties(path));
+            menu.Item(L.T("Показать в Проводнике Windows"), () => ShellActions.Open("explorer.exe", $"\"{path}\""))
+                .Item(L.T("Открыть в Терминале"), () => OpenTerminal(path));
+            if (favorite) menu.Separator().Item(L.T("Убрать из бокового меню"), () => RemoveFavorite(path));
+            menu.Separator().Item(L.T("Свойства"), () => FileOperations.ShowProperties(path));
         }
         menu.ShowAtCursor(item);
     }

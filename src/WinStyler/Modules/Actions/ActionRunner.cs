@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using WinStyler.Core.Platform;
 using WinStyler.Core.Settings;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Modules.Actions;
 
@@ -15,19 +16,19 @@ public static class ActionRunner
     /// <summary>Готовые действия для выбора в настройках.</summary>
     public static readonly (string Title, string Label, string Target)[] Presets =
     {
-        ("Терминал", "⌨", "wt.exe"),
-        ("Диспетчер задач", "📊", "taskmgr.exe"),
-        ("Снимок области экрана", "✂", "ms-screenclip:"),
-        ("Калькулятор", "🧮", "calc.exe"),
-        ("Блокнот", "📝", "notepad.exe"),
-        ("Проводник WinStyler", "📁", "winstyler:finder"),
-        ("Загрузки", "⬇", "winstyler:downloads"),
-        ("Корзина", "🗑", "winstyler:trash"),
-        ("Настройки WinStyler", "⚙", "winstyler:settings"),
-        ("Заблокировать экран", "🔒", "winstyler:lock"),
-        ("Режим сна", "🌙", "winstyler:sleep"),
-        ("Буфер обмена (история)", "📋", "winstyler:clipboard"),
-        ("Эмодзи", "😀", "winstyler:emoji"),
+        (L.T("Терминал"), "⌨", "wt.exe"),
+        (L.T("Диспетчер задач"), "📊", "taskmgr.exe"),
+        (L.T("Снимок области экрана"), "✂", "ms-screenclip:"),
+        (L.T("Калькулятор"), "🧮", "calc.exe"),
+        (L.T("Блокнот"), "📝", "notepad.exe"),
+        (L.T("Проводник WinStyler"), "📁", "winstyler:finder"),
+        (L.T("Загрузки"), "⬇", "winstyler:downloads"),
+        (L.T("Корзина"), "🗑", "winstyler:trash"),
+        (L.T("Настройки WinStyler"), "⚙", "winstyler:settings"),
+        (L.T("Заблокировать экран"), "🔒", "winstyler:lock"),
+        (L.T("Режим сна"), "🌙", "winstyler:sleep"),
+        (L.T("Буфер обмена (история)"), "📋", "winstyler:clipboard"),
+        (L.T("Эмодзи"), "😀", "winstyler:emoji"),
     };
 
     public static void Run(CustomAction a)
@@ -70,7 +71,7 @@ public static class ActionRunner
         }
         catch (Exception ex)
         {
-            Core.Controls.MacDialog.Alert(null, $"Не удалось выполнить «{a.Title}»", ex.Message);
+            Core.Controls.MacDialog.Alert(null, L.F("Не удалось выполнить «{0}»", a.Title), ex.Message);
         }
     }
 

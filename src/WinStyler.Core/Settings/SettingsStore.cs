@@ -43,6 +43,21 @@ public static class SettingsStore
         Save();
     }
 
+    /// <summary>Только посмотреть язык в файле (без загрузки и сохранения — так можно и в повторной копии).</summary>
+    public static string? PeekLanguage()
+    {
+        try
+        {
+            if (!File.Exists(FilePath)) return null;
+            using var doc = JsonDocument.Parse(File.ReadAllText(FilePath));
+            return doc.RootElement.TryGetProperty("Appearance", out var a) && a.TryGetProperty("Language", out var l) ? l.GetString() : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private static AppSettings? ReadFile()
     {
         try

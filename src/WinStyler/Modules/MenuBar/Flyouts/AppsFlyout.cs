@@ -6,6 +6,7 @@ using WinStyler.Core.Controls;
 using WinStyler.Core.Icons;
 using WinStyler.Core.Platform;
 using static WinStyler.Core.Controls.FlyoutUi;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Modules.MenuBar.Flyouts;
 
@@ -22,7 +23,7 @@ public sealed class AppsFlyout : FlyoutWindow
     public AppsFlyout()
     {
         var root = new StackPanel { Width = 340 };
-        root.Children.Add(Header("Запущенные программы"));
+        root.Children.Add(Header(L.T("Запущенные программы")));
         root.Children.Add(new ScrollViewer
         {
             Content = _list,
@@ -30,10 +31,10 @@ public sealed class AppsFlyout : FlyoutWindow
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         });
         root.Children.Add(Divider());
-        root.Children.Add(Link("Диспетчер задач…", () => { ShellActions.Open("taskmgr.exe"); Close(); }));
+        root.Children.Add(Link(L.T("Диспетчер задач…"), () => { ShellActions.Open("taskmgr.exe"); Close(); }));
         Body = root;
 
-        _list.Children.Add(Row(null, "Загрузка…"));
+        _list.Children.Add(Row(null, L.T("Загрузка…")));
         _refresh.Tick += (_, _) => _ = LoadAsync();
         Closed += (_, _) => _refresh.Stop();
         _ = LoadAsync();
@@ -56,15 +57,15 @@ public sealed class AppsFlyout : FlyoutWindow
 
         if (windowed.Count > 0)
         {
-            _list.Children.Add(Section("Открытые"));
+            _list.Children.Add(Section(L.T("Открытые")));
             foreach (var a in windowed) _list.Children.Add(AppRow(a));
         }
         if (background.Count > 0)
         {
-            _list.Children.Add(Section("Работают в фоне"));
+            _list.Children.Add(Section(L.T("Работают в фоне")));
             foreach (var a in background) _list.Children.Add(AppRow(a));
         }
-        if (apps.Count == 0) _list.Children.Add(Row(null, "Нет запущенных программ"));
+        if (apps.Count == 0) _list.Children.Add(Row(null, L.T("Нет запущенных программ")));
     }
 
     private UIElement AppRow(RunningAppInfo app)
@@ -79,21 +80,21 @@ public sealed class AppsFlyout : FlyoutWindow
         UIElement right;
         if (confirming)
         {
-            var kill = new Button { Content = "Завершить", Style = (Style)FindResource("MacButton"), FontSize = 12, Padding = new Thickness(10, 3, 10, 3), Background = new SolidColorBrush(Color.FromRgb(0xFF, 0x45, 0x3A)), Foreground = Brushes.White };
+            var kill = new Button { Content = L.T("Завершить"), Style = (Style)FindResource("MacButton"), FontSize = 12, Padding = new Thickness(10, 3, 10, 3), Background = new SolidColorBrush(Color.FromRgb(0xFF, 0x45, 0x3A)), Foreground = Brushes.White };
             kill.Click += (_, e) =>
             {
                 e.Handled = true;
                 _confirmPid = null;
                 if (app.HasWindows) app.Windows.ForEach(ShellActions.Close);
                 else if (!ShellActions.Kill(app.Pids))
-                    MessageBox.Show($"Не удалось завершить «{app.Name}». Возможно, нужны права администратора.", "WinStyler");
+                    MessageBox.Show(L.F("Не удалось завершить «{0}». Возможно, нужны права администратора.", app.Name), "WinStyler");
                 _ = Task.Delay(700).ContinueWith(_ => Dispatcher.BeginInvoke(() => _ = LoadAsync()));
             };
             right = kill;
         }
         else
         {
-            var close = new Button { Content = Glyph("", 10), Style = (Style)FindResource("ListRow"), Padding = new Thickness(7), ToolTip = "Завершить" };
+            var close = new Button { Content = Glyph("", 10), Style = (Style)FindResource("ListRow"), Padding = new Thickness(7), ToolTip = L.T("Завершить") };
             close.Click += (_, e) =>
             {
                 e.Handled = true;
@@ -103,7 +104,7 @@ public sealed class AppsFlyout : FlyoutWindow
             right = close;
         }
 
-        string sub = (app.HasWindows ? $"Окон: {app.Windows.Count} · " : "") + ProcessService.FormatMemory(app.MemoryBytes);
+        string sub = (app.HasWindows ? L.F("Окон: {0} · ", app.Windows.Count) : "") + ProcessService.FormatMemory(app.MemoryBytes);
         return Row(icon, app.Name, sub, right, click: () =>
         {
             if (app.HasWindows)

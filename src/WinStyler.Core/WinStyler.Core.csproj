@@ -9,4 +9,8 @@
     <RootNamespace>WinStyler.Core</RootNamespace>
   </PropertyGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Localization/en.json" />
+  </ItemGroup>
+
 </Project>

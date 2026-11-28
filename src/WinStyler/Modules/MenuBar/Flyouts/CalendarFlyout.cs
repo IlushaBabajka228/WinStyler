@@ -5,6 +5,7 @@ using System.Windows.Media;
 using WinStyler.Core.Controls;
 using WinStyler.Core.Platform;
 using static WinStyler.Core.Controls.FlyoutUi;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Modules.MenuBar.Flyouts;
 
@@ -74,7 +75,7 @@ public sealed class CalendarFlyout : FlyoutWindow
         _root.Children.Add(grid.Panel);
 
         _root.Children.Add(Divider());
-        _root.Children.Add(Link("Настройки даты и времени…", () => { ShellActions.Open("ms-settings:dateandtime"); Close(); }));
+        _root.Children.Add(Link(L.T("Настройки даты и времени…"), () => { ShellActions.Open("ms-settings:dateandtime"); Close(); }));
     }
 
     private Button NavButton(string glyph, Action click)

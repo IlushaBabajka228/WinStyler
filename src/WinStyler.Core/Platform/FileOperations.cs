@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using WinStyler.Core.Interop;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Core.Platform;
 
@@ -15,7 +16,8 @@ public static class FileOperations
     private const uint FO_MOVE = 1, FO_COPY = 2;
     private const ushort FOF_ALLOWUNDO = 0x40, FOF_RENAMEONCOLLISION = 0x8;
 
-    public static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
+    /// <summary>Культура для дат и чисел — по языку интерфейса.</summary>
+    public static CultureInfo Ru => L.Culture;
 
     /// <summary>Копировать в папку. Копия в ту же папку получает имя "… (2)".</summary>
     public static Task Copy(IEnumerable<string> files, string targetDir) => Run(FO_COPY, files, targetDir);
@@ -58,7 +60,7 @@ public static class FileOperations
     /// <summary>Переименовать файл или папку. Возвращает новый путь.</summary>
     public static string Rename(string path, string newName)
     {
-        string dir = Path.GetDirectoryName(path) ?? throw new IOException("Нельзя переименовать корень диска");
+        string dir = Path.GetDirectoryName(path) ?? throw new IOException(L.T("Нельзя переименовать корень диска"));
         string dest = Path.Combine(dir, newName);
         if (string.Equals(path, dest, StringComparison.Ordinal)) return path;
         if (Directory.Exists(path))
@@ -103,8 +105,8 @@ public static class FileOperations
     public static string FormatSize(long bytes)
     {
         if (bytes < 0) return "—";
-        if (bytes < 1000) return $"{bytes} байт";
-        string[] units = { "КБ", "МБ", "ГБ", "ТБ" };
+        if (bytes < 1000) return L.F("{0} байт", bytes);
+        string[] units = { L.T("КБ"), L.T("МБ"), L.T("ГБ"), L.T("ТБ") };
         double v = bytes;
         int u = -1;
         do { v /= 1000; u++; } while (v >= 1000 && u < units.Length - 1);
@@ -116,14 +118,16 @@ public static class FileOperations
     {
         if (d == default || d.Year < 1980) return "—";
         var today = DateTime.Today;
-        if (d.Date == today) return $"Сегодня, {d:HH:mm}";
-        if (d.Date == today.AddDays(-1)) return $"Вчера, {d:HH:mm}";
-        return d.ToString("d MMM yyyy 'г.', HH:mm", Ru);
+        if (d.Date == today) return L.F("Сегодня, {0:HH:mm}", d);
+        if (d.Date == today.AddDays(-1)) return L.F("Вчера, {0:HH:mm}", d);
+        return d.ToString(L.T("d MMM yyyy 'г.', HH:mm"), Ru);
     }
 
     /// <summary>"1 объект", "2 объекта", "5 объектов".</summary>
     public static string Plural(int n, string one, string few, string many)
     {
+        // В английском всё просто: 1 item, 2 items. Слова уже переведены вызывающим кодом.
+        if (!L.IsRussian) return $"{n} {(n == 1 ? one : many)}";
         int m100 = n % 100, m10 = n % 10;
         string w = m100 is >= 11 and <= 14 ? many : m10 == 1 ? one : m10 is >= 2 and <= 4 ? few : many;
         return $"{n} {w}";
@@ -134,11 +138,11 @@ public static class FileOperations
     /// <summary>Тип файла словами — так, как его называет Windows ("Документ Microsoft Word").</summary>
     public static string TypeName(string extension)
     {
-        if (string.IsNullOrEmpty(extension)) return "Файл";
+        if (string.IsNullOrEmpty(extension)) return L.T("Файл");
         lock (TypeNames)
             if (TypeNames.TryGetValue(extension, out var cached)) return cached;
 
-        string name = extension.TrimStart('.').ToUpperInvariant() + "-файл";
+        string name = extension.TrimStart('.').ToUpperInvariant() + L.T("-файл");
         try
         {
             var info = new SHFILEINFO();

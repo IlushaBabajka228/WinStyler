@@ -20,6 +20,15 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // Перезапуск (например, после смены языка): ждём, пока старая копия закроется и вернёт панель задач.
+        int ai = Array.IndexOf(e.Args, "--after");
+        if (ai >= 0 && ai + 1 < e.Args.Length && int.TryParse(e.Args[ai + 1], out int oldPid))
+        {
+            try { System.Diagnostics.Process.GetProcessById(oldPid).WaitForExit(10000); } catch { /* уже закрылась */ }
+        }
+
+        Core.Localization.L.Init(SettingsStore.PeekLanguage());
         bool wantSettings = e.Args.Contains("--settings");
         // --finder [папка] — открыть Проводник WinStyler.
         int fi = Array.IndexOf(e.Args, "--finder");
@@ -57,6 +66,15 @@ public partial class App : Application
         Shell.Start();
         if (wantSettings || SettingsStore.IsFirstRun) Shell.OpenSettings();
         if (finderRequest != null) Modules.Finder.Finder.Open(finderRequest.Length > 0 ? finderRequest : null);
+    }
+
+    /// <summary>Перезапустить WinStyler (новая копия дождётся закрытия этой).</summary>
+    public static void Restart()
+    {
+        SettingsStore.Save();
+        var exe = Environment.ProcessPath!;
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, $"--after {Environment.ProcessId} --settings") { UseShellExecute = false });
+        Shell.Exit();
     }
 
     private static string RequestFile => System.IO.Path.Combine(SettingsStore.Dir, "request.txt");

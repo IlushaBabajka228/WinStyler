@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Interop;
 using WinStyler.Core.Controls;
 using WinStyler.Core.Platform;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Modules.Finder;
 
@@ -34,8 +35,8 @@ public partial class FinderWindow
         if (!InTrash) return;
         long total = _items.Where(i => i.Size > 0).Sum(i => i.Size);
         TrashText.Text = _items.Count == 0
-            ? "Корзина пуста"
-            : $"{FileOperations.Plural(_items.Count, "объект", "объекта", "объектов")}, {FileOperations.FormatSize(total)}";
+            ? L.T("Корзина пуста")
+            : $"{FileOperations.Plural(_items.Count, L.T("объект"), L.T("объекта"), L.T("объектов"))}, {FileOperations.FormatSize(total)}";
         EmptyTrashButton.IsEnabled = _items.Count > 0;
         RestoreButton.IsEnabled = _items.Any(i => i.IsSelected);
         EmptyTrashButton.Opacity = EmptyTrashButton.IsEnabled ? 1 : 0.4;
@@ -50,9 +51,9 @@ public partial class FinderWindow
     {
         int count = InTrash ? _items.Count : RecycleBin.Enumerate().Count;
         if (count == 0) return;
-        if (!MacDialog.Confirm(this, "Удалить всё из Корзины навсегда?",
-                $"{FileOperations.Plural(count, "объект", "объекта", "объектов")} будут удалены. Это действие нельзя отменить.",
-                "Очистить", destructive: true))
+        if (!MacDialog.Confirm(this, L.T("Удалить всё из Корзины навсегда?"),
+                L.F("{0} будут удалены. Это действие нельзя отменить.", FileOperations.Plural(count, L.T("объект"), L.T("объекта"), L.T("объектов"))),
+                L.T("Очистить"), destructive: true))
             return;
         RunTrashOp(RecycleBin.Empty);
     }
@@ -85,8 +86,8 @@ public partial class FinderWindow
     {
         var sel = Selected.Where(e => e.IsTrashed).ToList();
         if (sel.Count == 0) return;
-        string what = sel.Count == 1 ? $"«{sel[0].Name}»" : FileOperations.Plural(sel.Count, "объект", "объекта", "объектов");
-        if (!MacDialog.Confirm(this, $"Удалить {what} навсегда?", "Это действие нельзя отменить.", "Удалить", destructive: true))
+        string what = sel.Count == 1 ? $"«{sel[0].Name}»" : FileOperations.Plural(sel.Count, L.T("объект"), L.T("объекта"), L.T("объектов"));
+        if (!MacDialog.Confirm(this, L.F("Удалить {0} навсегда?", what), L.T("Это действие нельзя отменить."), L.T("Удалить"), destructive: true))
             return;
         _selectIndexAfterLoad = Pane.IndexOf(sel[0]);
         var errors = new List<string>();
@@ -115,7 +116,7 @@ public partial class FinderWindow
         finally { IsEnabled = true; }
         Finder.RefreshTrash();
         if (errors is { Count: > 0 })
-            MacDialog.Alert(this, "Не всё получилось", string.Join("\n", errors.Take(8)));
+            MacDialog.Alert(this, L.T("Не всё получилось"), string.Join("\n", errors.Take(8)));
     }
 
     /// <summary>Меню объекта в Корзине.</summary>
@@ -125,14 +126,14 @@ public partial class FinderWindow
         if (sel.Count == 0) return;
         var e = sel[0];
         var m = new MacMenu();
-        m.Item("Вернуть", RestoreSelection);
-        m.Item("Быстрый просмотр", ToggleQuickLook, "Пробел");
+        m.Item(L.T("Вернуть"), RestoreSelection);
+        m.Item(L.T("Быстрый просмотр"), ToggleQuickLook, L.T("Пробел"));
         if (sel.Count == 1 && Directory.Exists(e.Extra))
-            m.Item("Открыть папку, откуда удалён", () => Finder.Open(e.Extra!));
+            m.Item(L.T("Открыть папку, откуда удалён"), () => Finder.Open(e.Extra!));
         m.Separator();
-        m.Item("Удалить навсегда…", DeleteForever, "Delete");
+        m.Item(L.T("Удалить навсегда…"), DeleteForever, "Delete");
         m.Separator();
-        m.Item("Очистить Корзину…", EmptyTrash);
+        m.Item(L.T("Очистить Корзину…"), EmptyTrash);
         m.ShowAtCursor(ContentHost);
     }
 
@@ -159,9 +160,9 @@ public partial class FinderWindow
 
     private static readonly string[] OwnTexts =
     {
-        "Открыть", "Развернуть", "Свернуть", "Копировать", "Копир.", "Вырезать", "Вставить", "Переименовать", "Переим.",
-        "Удалить", "Свойства", "Создать ярлык", "Открыть в новой вкладке", "Открыть в новом окне", "Извлечь",
-        "Закрепить на панели быстрого доступа", "Открепить от панели быстрого доступа", "Копировать как путь",
+        L.T("Открыть"), L.T("Развернуть"), L.T("Свернуть"), L.T("Копировать"), L.T("Копир."), L.T("Вырезать"), L.T("Вставить"), L.T("Переименовать"), L.T("Переим."),
+        L.T("Удалить"), L.T("Свойства"), L.T("Создать ярлык"), L.T("Открыть в новой вкладке"), L.T("Открыть в новом окне"), L.T("Извлечь"),
+        L.T("Закрепить на панели быстрого доступа"), L.T("Открепить от панели быстрого доступа"), L.T("Копировать как путь"),
     };
 
     private ShellContextMenu? _shellMenu;
@@ -217,23 +218,23 @@ public partial class FinderWindow
         string letter = root.TrimEnd('\\').TrimEnd(':');
 
         var m = new MacMenu();
-        m.Item("Открыть", () => Navigate(root), "Enter");
-        m.Item("Открыть в новом окне", () => Finder.Open(root), "Ctrl+Enter");
-        m.Item("Быстрый просмотр", ToggleQuickLook, "Пробел");
-        if (removable) m.Item("Извлечь", () => Eject(root));
+        m.Item(L.T("Открыть"), () => Navigate(root), "Enter");
+        m.Item(L.T("Открыть в новом окне"), () => Finder.Open(root), "Ctrl+Enter");
+        m.Item(L.T("Быстрый просмотр"), ToggleQuickLook, L.T("Пробел"));
+        if (removable) m.Item(L.T("Извлечь"), () => Eject(root));
         m.Separator();
-        m.Item("Скопировать путь", CopyPaths, "Ctrl+Shift+C");
-        if (IsFavorite(root)) m.Item("Убрать из бокового меню", () => RemoveFavorite(root));
-        else m.Item("Добавить в боковое меню", () => AddFavorite(root));
-        if (ready) m.Item("Открыть в Терминале", () => OpenTerminal(root));
+        m.Item(L.T("Скопировать путь"), CopyPaths, "Ctrl+Shift+C");
+        if (IsFavorite(root)) m.Item(L.T("Убрать из бокового меню"), () => RemoveFavorite(root));
+        else m.Item(L.T("Добавить в боковое меню"), () => AddFavorite(root));
+        if (ready) m.Item(L.T("Открыть в Терминале"), () => OpenTerminal(root));
 
         if (ready)
         {
-            m.Separator().Header("Обслуживание");
-            m.Item("Очистка диска", () => ShellActions.Open("cleanmgr.exe", $"/d {letter}"));
-            m.Item("Оптимизация", () => ShellActions.Open("dfrgui.exe"));
-            m.Item("Проверить на ошибки…", () => CheckDisk(letter));
-            if (!system) m.Item("Форматировать…", () => FormatDrive(root));
+            m.Separator().Header(L.T("Обслуживание"));
+            m.Item(L.T("Очистка диска"), () => ShellActions.Open("cleanmgr.exe", $"/d {letter}"));
+            m.Item(L.T("Оптимизация"), () => ShellActions.Open("dfrgui.exe"));
+            m.Item(L.T("Проверить на ошибки…"), () => CheckDisk(letter));
+            if (!system) m.Item(L.T("Форматировать…"), () => FormatDrive(root));
         }
 
         var shell = ShellEntries(new[] { root });
@@ -242,11 +243,11 @@ public partial class FinderWindow
             m.Separator().Header("Windows");
             // «Форматировать» — уже есть выше; «Поделиться» Windows 11 с дисками не работает — даём вкладку «Доступ».
             AddShellEntries(m, shell.Where(s => s.Verb is not ("format" or "Windows.Share")));
-            if (shell.Any(s => s.Verb == "Windows.Share")) m.Item("Общий доступ…", () => FileOperations.ShowProperties(root, "Доступ"));
+            if (shell.Any(s => s.Verb == "Windows.Share")) m.Item(L.T("Общий доступ…"), () => FileOperations.ShowProperties(root, L.T("Доступ")));
         }
 
         m.Separator();
-        m.Item("Свойства", () => FileOperations.ShowProperties(root), "Alt+Enter");
+        m.Item(L.T("Свойства"), () => FileOperations.ShowProperties(root), "Alt+Enter");
         m.ShowAtCursor(ContentHost);
     }
 

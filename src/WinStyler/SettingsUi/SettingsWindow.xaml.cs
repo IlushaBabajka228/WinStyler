@@ -8,6 +8,7 @@ using WinStyler.Core.Controls;
 using WinStyler.Core.Platform;
 using WinStyler.Core.Settings;
 using WinStyler.Core.Theming;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.SettingsUi;
 
@@ -25,13 +26,14 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         _pages = new()
         {
-            new("appearance", "", "#8E8E93", "Оформление", AppearancePage),
-            new("style", "\uE790", "#FF375F", "Стиль", () => new StylePage()),
+            new("appearance", "", "#8E8E93", L.T("Оформление"), AppearancePage),
+            new("style", "\uE790", "#FF375F", L.T("Стиль"), () => new StylePage()),
             new("dock", "", "#0A84FF", "Dock", DockPage),
-            new("menubar", "", "#5E5CE6", "Строка меню", MenuBarPage),
-            new("taskbar", "", "#30B0C7", "Панель задач", TaskbarPage),
-            new("explorer", "", "#FF9F0A", "Проводник", ExplorerPage),
-            new("about", "", "#8E8E93", "О программе", AboutPage),
+            new("menubar", "", "#5E5CE6", L.T("Строка меню"), MenuBarPage),
+            new("taskbar", "", "#30B0C7", L.T("Панель задач"), TaskbarPage),
+            new("explorer", "", "#FF9F0A", L.T("Проводник"), ExplorerPage),
+            new("language", "\uE774", "#34C759", L.T("Язык"), LanguagePage),
+            new("about", "", "#8E8E93", L.T("О программе"), AboutPage),
         };
         foreach (var p in _pages) Nav.Items.Add(NavItem(p));
         Nav.SelectedIndex = 0;
@@ -114,23 +116,23 @@ public partial class SettingsWindow : Window
     private static FrameworkElement AppearancePage()
     {
         var a = S.Appearance;
-        return new SettingsPage("Оформление", Changed)
+        return new SettingsPage(L.T("Оформление"), Changed)
             .Card(c => c
-                .Picker("Тема", new[] { ("Как в системе", ThemeMode.Auto), ("Светлая", ThemeMode.Light), ("Тёмная", ThemeMode.Dark) },
+                .Picker(L.T("Тема"), new[] { (L.T("Как в системе"), ThemeMode.Auto), (L.T("Светлая"), ThemeMode.Light), (L.T("Тёмная"), ThemeMode.Dark) },
                     () => a.Theme, v => a.Theme = v)
-                .Accent("Акцентный цвет", () => a.Accent, v => a.Accent = v))
-            .Section("Стекло")
+                .Accent(L.T("Акцентный цвет"), () => a.Accent, v => a.Accent = v))
+            .Section(L.T("Стекло"))
             .Card(c => c
-                .Toggle("Эффект стекла", () => a.Glass, v => a.Glass = v,
-                    "Размытие того, что под Dock, строкой меню и всплывающими панелями — как в macOS")
-                .Slider("Прозрачность", new[] { "Меньше", "Больше" }, () => a.Transparency, v => a.Transparency = v))
-            .Section("Иконки")
+                .Toggle(L.T("Эффект стекла"), () => a.Glass, v => a.Glass = v,
+                    L.T("Размытие того, что под Dock, строкой меню и всплывающими панелями — как в macOS"))
+                .Slider(L.T("Прозрачность"), new[] { L.T("Меньше"), L.T("Больше") }, () => a.Transparency, v => a.Transparency = v))
+            .Section(L.T("Иконки"))
             .Card(c => c
-                .Picker("Стиль иконок", new[] { ("macOS (скруглённые плитки)", IconStyle.MacOS), ("Windows (как есть)", IconStyle.Windows) },
+                .Picker(L.T("Стиль иконок"), new[] { (L.T("macOS (скруглённые плитки)"), IconStyle.MacOS), (L.T("Windows (как есть)"), IconStyle.Windows) },
                     () => a.IconStyle, v => a.IconStyle = v)
-                .Picker("Оттенок иконок", new[] { ("Как тема", IconTone.Auto), ("Светлые", IconTone.Light), ("Тёмные", IconTone.Dark) },
+                .Picker(L.T("Оттенок иконок"), new[] { (L.T("Как тема"), IconTone.Auto), (L.T("Светлые"), IconTone.Light), (L.T("Тёмные"), IconTone.Dark) },
                     () => a.IconTone, v => a.IconTone = v,
-                    "Тёмные — как в macOS Sequoia: плитки становятся тёмными, а значки — цветными"))
+                    L.T("Тёмные — как в macOS Sequoia: плитки становятся тёмными, а значки — цветными")))
             .Build();
     }
 
@@ -140,104 +142,128 @@ public partial class SettingsWindow : Window
         return new SettingsPage("Dock", Changed)
             .Card(c => c
                 .Sliders(
-                    ("Размер", new[] { "Мелкий", "Крупный" }, () => (d.IconSize - 32) / 48.0, v => d.IconSize = Math.Round(32 + v * 48)),
-                    ("Увеличение", new[] { "Выкл.", "Мелкое", "Крупное" }, () => d.Magnification, v => d.Magnification = v))
-                .Picker("Положение на экране", new[] { ("Слева", DockPosition.Left), ("Снизу", DockPosition.Bottom), ("Справа", DockPosition.Right) },
+                    (L.T("Размер"), new[] { L.T("Мелкий"), L.T("Крупный") }, () => (d.IconSize - 32) / 48.0, v => d.IconSize = Math.Round(32 + v * 48)),
+                    (L.T("Увеличение"), new[] { L.T("Выкл."), L.T("Мелкое"), L.T("Крупное") }, () => d.Magnification, v => d.Magnification = v))
+                .Picker(L.T("Положение на экране"), new[] { (L.T("Слева"), DockPosition.Left), (L.T("Снизу"), DockPosition.Bottom), (L.T("Справа"), DockPosition.Right) },
                     () => d.Position, v => d.Position = v)
-                .Toggle("Автоматически показывать и скрывать Dock", () => d.AutoHide, v => d.AutoHide = v)
-                .Picker("Задержка перед скрытием",
-                    new[] { ("Сразу", 0.0), ("0,5 секунды", 0.5), ("1 секунда", 1.0), ("1,5 секунды", 1.5), ("2 секунды", 2.0), ("3 секунды", 3.0), ("5 секунд", 5.0) },
+                .Toggle(L.T("Автоматически показывать и скрывать Dock"), () => d.AutoHide, v => d.AutoHide = v)
+                .Picker(L.T("Задержка перед скрытием"),
+                    new[] { (L.T("Сразу"), 0.0), (L.T("0,5 секунды"), 0.5), (L.T("1 секунда"), 1.0), (L.T("1,5 секунды"), 1.5), (L.T("2 секунды"), 2.0), (L.T("3 секунды"), 3.0), (L.T("5 секунд"), 5.0) },
                     () => d.AutoHideDelay, v => d.AutoHideDelay = v,
-                    "Сколько Dock ждёт после того, как курсор ушёл, прежде чем спрятаться")
-                .Toggle("Анимировать открытие программ", () => d.AnimateLaunch, v => d.AnimateLaunch = v)
-                .Toggle("Показывать индикаторы открытых программ", () => d.ShowIndicators, v => d.ShowIndicators = v)
-                .Toggle("Показывать открытые незакреплённые программы", () => d.ShowRunningApps, v => d.ShowRunningApps = v))
-            .Section("Значки")
+                    L.T("Сколько Dock ждёт после того, как курсор ушёл, прежде чем спрятаться"))
+                .Toggle(L.T("Анимировать открытие программ"), () => d.AnimateLaunch, v => d.AnimateLaunch = v)
+                .Toggle(L.T("Показывать индикаторы открытых программ"), () => d.ShowIndicators, v => d.ShowIndicators = v)
+                .Toggle(L.T("Показывать открытые незакреплённые программы"), () => d.ShowRunningApps, v => d.ShowRunningApps = v))
+            .Section(L.T("Значки"))
             .Card(c => c
-                .Toggle("Кнопка «Пуск»", () => d.ShowStartButton, v => d.ShowStartButton = v)
-                .Toggle("Корзина", () => d.ShowTrash, v => d.ShowTrash = v))
-            .Hint("Перетаскивайте иконки, чтобы поменять порядок. Открытая программа, поставленная среди закреплённых, закрепится на этом месте. Утащите иконку вверх из Dock — она открепится. Бросьте файл или ярлык на Dock — он закрепится. Правый клик по иконке — меню.")
+                .Toggle(L.T("Кнопка «Пуск»"), () => d.ShowStartButton, v => d.ShowStartButton = v)
+                .Toggle(L.T("Корзина"), () => d.ShowTrash, v => d.ShowTrash = v))
+            .Hint(L.T("Перетаскивайте иконки, чтобы поменять порядок. Открытая программа, поставленная среди закреплённых, закрепится на этом месте. Утащите иконку вверх из Dock — она открепится. Бросьте файл или ярлык на Dock — он закрепится. Правый клик по иконке — меню."))
             .Build();
     }
 
     private static FrameworkElement MenuBarPage()
     {
         var m = S.MenuBar;
-        return new SettingsPage("Строка меню", Changed)
+        return new SettingsPage(L.T("Строка меню"), Changed)
             .Card(c => c
-                .Toggle("Показывать строку меню вверху экрана", () => m.Enabled, v => m.Enabled = v)
-                .Toggle("Название активной программы", () => m.ShowAppName, v => m.ShowAppName = v))
-            .Section("Часы")
+                .Toggle(L.T("Показывать строку меню вверху экрана"), () => m.Enabled, v => m.Enabled = v)
+                .Toggle(L.T("Название активной программы"), () => m.ShowAppName, v => m.ShowAppName = v))
+            .Section(L.T("Часы"))
             .Card(c => c
-                .Toggle("Показывать часы", () => m.ShowClock, v => m.ShowClock = v)
-                .Toggle("День недели", () => m.ClockShowWeekday, v => m.ClockShowWeekday = v)
-                .Toggle("Дата", () => m.ClockShowDate, v => m.ClockShowDate = v)
-                .Toggle("Секунды", () => m.ClockShowSeconds, v => m.ClockShowSeconds = v))
-            .Section("Значки справа")
+                .Toggle(L.T("Показывать часы"), () => m.ShowClock, v => m.ShowClock = v)
+                .Toggle(L.T("День недели"), () => m.ClockShowWeekday, v => m.ClockShowWeekday = v)
+                .Toggle(L.T("Дата"), () => m.ClockShowDate, v => m.ClockShowDate = v)
+                .Toggle(L.T("Секунды"), () => m.ClockShowSeconds, v => m.ClockShowSeconds = v))
+            .Section(L.T("Значки справа"))
             .Card(c => c
-                .Toggle("Запущенные программы", () => m.ShowAppsPanel, v => m.ShowAppsPanel = v, "Список открытых и фоновых программ с кнопкой «Завершить»")
-                .Toggle("Раскладка клавиатуры", () => m.ShowKeyboardLayout, v => m.ShowKeyboardLayout = v)
+                .Toggle(L.T("Запущенные программы"), () => m.ShowAppsPanel, v => m.ShowAppsPanel = v, L.T("Список открытых и фоновых программ с кнопкой «Завершить»"))
+                .Toggle(L.T("Раскладка клавиатуры"), () => m.ShowKeyboardLayout, v => m.ShowKeyboardLayout = v)
                 .Toggle("Bluetooth", () => m.ShowBluetooth, v => m.ShowBluetooth = v)
-                .Toggle("Сеть (Wi-Fi / Ethernet)", () => m.ShowNetwork, v => m.ShowNetwork = v)
-                .Toggle("Звук", () => m.ShowVolume, v => m.ShowVolume = v)
-                .Toggle("Аккумулятор", () => m.ShowBattery, v => m.ShowBattery = v, "Только на ноутбуках"))
-            .Section("Виджеты")
+                .Toggle(L.T("Сеть (Wi-Fi / Ethernet)"), () => m.ShowNetwork, v => m.ShowNetwork = v)
+                .Toggle(L.T("Звук"), () => m.ShowVolume, v => m.ShowVolume = v)
+                .Toggle(L.T("Аккумулятор"), () => m.ShowBattery, v => m.ShowBattery = v, L.T("Только на ноутбуках")))
+            .Section(L.T("Виджеты"))
             .Card(c => c
-                .Toggle("Сейчас играет", () => m.WidgetNowPlaying, v => m.WidgetNowPlaying = v, "Трек из Spotify, браузера, плеера — клик открывает управление")
-                .Toggle("Загрузка процессора", () => m.WidgetCpu, v => m.WidgetCpu = v)
-                .Toggle("Занятая память", () => m.WidgetRam, v => m.WidgetRam = v)
-                .Toggle("Скорость сети", () => m.WidgetNetSpeed, v => m.WidgetNetSpeed = v)
-                .Toggle("Свободно на диске C:", () => m.WidgetDisk, v => m.WidgetDisk = v))
-            .Section("Свои кнопки и бинды")
+                .Toggle(L.T("Сейчас играет"), () => m.WidgetNowPlaying, v => m.WidgetNowPlaying = v, L.T("Трек из Spotify, браузера, плеера — клик открывает управление"))
+                .Toggle(L.T("Загрузка процессора"), () => m.WidgetCpu, v => m.WidgetCpu = v)
+                .Toggle(L.T("Занятая память"), () => m.WidgetRam, v => m.WidgetRam = v)
+                .Toggle(L.T("Скорость сети"), () => m.WidgetNetSpeed, v => m.WidgetNetSpeed = v)
+                .Toggle(L.T("Свободно на диске C:"), () => m.WidgetDisk, v => m.WidgetDisk = v))
+            .Section(L.T("Свои кнопки и бинды"))
             .Custom(new ActionsList())
-            .Hint("Кнопка появится в строке меню слева от виджетов. Горячая клавиша работает в любой программе, даже если строка меню выключена.")
+            .Hint(L.T("Кнопка появится в строке меню слева от виджетов. Горячая клавиша работает в любой программе, даже если строка меню выключена."))
             .Build();
     }
 
     private static FrameworkElement TaskbarPage()
     {
         var w = S.Windows;
-        return new SettingsPage("Панель задач", Changed)
+        return new SettingsPage(L.T("Панель задач"), Changed)
             .Card(c => c
-                .Toggle("Заменить панель задач Windows на Dock", () => w.ReplaceTaskbar, v => w.ReplaceTaskbar = v,
-                    "Стандартная панель прячется. При выходе из WinStyler она вернётся как была.")
-                .Toggle("Запускать WinStyler при входе в Windows", AutoStart.IsEnabled, AutoStart.Set))
+                .Toggle(L.T("Заменить панель задач Windows на Dock"), () => w.ReplaceTaskbar, v => w.ReplaceTaskbar = v,
+                    L.T("Стандартная панель прячется. При выходе из WinStyler она вернётся как была."))
+                .Toggle(L.T("Запускать WinStyler при входе в Windows"), AutoStart.IsEnabled, AutoStart.Set))
             .Build();
     }
 
     private static FrameworkElement ExplorerPage()
     {
         var x = S.Explorer;
-        return new SettingsPage("Проводник", Changed)
+        return new SettingsPage(L.T("Проводник"), Changed)
             .Card(c => c
-                .Button("Проводник в стиле Finder", "Открыть", () => Modules.Finder.Finder.Open(),
-                    "Боковая панель, три вида (значки, список, колонки), быстрый просмотр по пробелу")
-                .Toggle("Открывать из Dock вместо Проводника Windows", () => x.ReplaceInDock, v => x.ReplaceInDock = v,
-                    "Иконка «Проводник» и закреплённые папки в Dock откроются здесь. Проводник Windows — в меню иконки."))
-            .Section("Вид")
+                .Button(L.T("Проводник в стиле Finder"), L.T("Открыть"), () => Modules.Finder.Finder.Open(),
+                    L.T("Боковая панель, три вида (значки, список, колонки), быстрый просмотр по пробелу"))
+                .Toggle(L.T("Открывать из Dock вместо Проводника Windows"), () => x.ReplaceInDock, v => x.ReplaceInDock = v,
+                    L.T("Иконка «Проводник» и закреплённые папки в Dock откроются здесь. Проводник Windows — в меню иконки.")))
+            .Section(L.T("Вид"))
             .Card(c => c
-                .Picker("Вид по умолчанию", new[] { ("Значки", FinderView.Icons), ("Список", FinderView.List), ("Колонки", FinderView.Columns) },
+                .Picker(L.T("Вид по умолчанию"), new[] { (L.T("Значки"), FinderView.Icons), (L.T("Список"), FinderView.List), (L.T("Колонки"), FinderView.Columns) },
                     () => x.View, v => x.View = v)
-                .Picker("Новое окно открывает", new[] { ("Домашнюю папку", "home"), ("Рабочий стол", "desktop"), ("Загрузки", "downloads"), ("Документы", "documents"), ("Этот компьютер", "computer") },
+                .Picker(L.T("Новое окно открывает"), new[] { (L.T("Домашнюю папку"), "home"), (L.T("Рабочий стол"), "desktop"), (L.T("Загрузки"), "downloads"), (L.T("Документы"), "documents"), (L.T("Этот компьютер"), "computer") },
                     () => x.StartFolder, v => x.StartFolder = v)
-                .Toggle("Показывать расширения файлов", () => x.ShowExtensions, v => x.ShowExtensions = v)
-                .Toggle("Показывать скрытые файлы", () => x.ShowHidden, v => x.ShowHidden = v)
-                .Toggle("Папки — в начале списка", () => x.FoldersFirst, v => x.FoldersFirst = v))
-            .Hint("Пробел — быстрый просмотр. Enter — открыть, F2 — переименовать, Delete — в корзину. " +
-                  "Ctrl+1/2/3 — вид, Ctrl+F — поиск, Ctrl+L — перейти к папке, Ctrl+Shift+N — новая папка, " +
-                  "Alt+← / Alt+→ — назад и вперёд, Ctrl+Shift+. — скрытые файлы. Папку можно перетащить в боковую панель.")
+                .Toggle(L.T("Показывать расширения файлов"), () => x.ShowExtensions, v => x.ShowExtensions = v)
+                .Toggle(L.T("Показывать скрытые файлы"), () => x.ShowHidden, v => x.ShowHidden = v)
+                .Toggle(L.T("Папки — в начале списка"), () => x.FoldersFirst, v => x.FoldersFirst = v))
+            .Hint(L.T("Пробел — быстрый просмотр. Enter — открыть, F2 — переименовать, Delete — в корзину. ") +
+                  L.T("Ctrl+1/2/3 — вид, Ctrl+F — поиск, Ctrl+L — перейти к папке, Ctrl+Shift+N — новая папка, ") +
+                  L.T("Alt+← / Alt+→ — назад и вперёд, Ctrl+Shift+. — скрытые файлы. Папку можно перетащить в боковую панель."))
+            .Build();
+    }
+
+    private static FrameworkElement LanguagePage()
+    {
+        var a = S.Appearance;
+        string systemName = L.Languages.First(l => l.Code == L.SystemLanguage).Name;
+        var options = new List<(string, string)> { (L.F("Как в системе ({0})", systemName), "auto") };
+        options.AddRange(L.Languages.Select(l => (l.Name, l.Code)));
+        return new SettingsPage(L.T("Язык"), Changed)
+            .Card(c => c
+                .Picker(L.T("Язык интерфейса"), options.ToArray(), () => a.Language is "ru" or "en" ? a.Language : "auto", v =>
+                {
+                    a.Language = v;
+                    if (L.Resolve(v) == L.Language) return;
+                    Application.Current.Dispatcher.BeginInvoke(() =>
+                    {
+                        var owner = Application.Current.Windows.OfType<SettingsWindow>().FirstOrDefault();
+                        if (MacDialog.Confirm(owner, L.T("Перезапустить WinStyler?"),
+                                L.T("Язык поменяется после перезапуска. Dock и строка меню на секунду пропадут."),
+                                L.T("Перезапустить"), cancel: L.T("Позже")))
+                            App.Restart();
+                    });
+                }, L.T("«Как в системе» — русский для русской Windows, для остальных — английский")))
             .Build();
     }
 
     private static FrameworkElement AboutPage()
     {
         var v = Assembly.GetEntryAssembly()?.GetName().Version;
-        return new SettingsPage("О программе", Changed)
+        return new SettingsPage(L.T("О программе"), Changed)
             .Card(c => c
-                .Info("Версия", v == null ? "—" : $"{v.Major}.{v.Minor}.{v.Build}")
-                .Info("Файл настроек", SettingsStore.FilePath)
-                .Button("Папка настроек", "Открыть", () => ShellActions.Open(SettingsStore.Dir))
-                .Button("Выйти из WinStyler", "Выйти", Shell.Exit, "Dock и строка меню закроются, панель задач Windows вернётся"))
+                .Info(L.T("Версия"), v == null ? "—" : $"{v.Major}.{v.Minor}.{v.Build}")
+                .Info(L.T("Файл настроек"), SettingsStore.FilePath)
+                .Button(L.T("Папка настроек"), L.T("Открыть"), () => ShellActions.Open(SettingsStore.Dir))
+                .Button(L.T("Выйти из WinStyler"), L.T("Выйти"), Shell.Exit, L.T("Dock и строка меню закроются, панель задач Windows вернётся")))
             .Build();
     }
 }

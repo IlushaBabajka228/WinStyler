@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Threading;
 using WinStyler.Core.Interop;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Core.Platform;
 
@@ -126,13 +127,13 @@ public sealed class WindowTracker
     public string NameForWindow(IntPtr h)
     {
         string cls = NativeMethods.GetClass(h);
-        if (cls is "Progman" or "WorkerW") return "Рабочий стол";
+        if (cls is "Progman" or "WorkerW") return L.T("Рабочий стол");
         NativeMethods.GetWindowThreadProcessId(h, out uint pid);
         var info = GetProcInfo(pid);
         if (info.Exe != null && info.Exe.EndsWith("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase))
             return NativeMethods.GetText(h);
         if (info.Exe != null && info.Exe.EndsWith(@"\explorer.exe", StringComparison.OrdinalIgnoreCase))
-            return "Проводник";
+            return L.T("Проводник");
         return string.IsNullOrWhiteSpace(info.Name) ? NativeMethods.GetText(h) : info.Name;
     }
 

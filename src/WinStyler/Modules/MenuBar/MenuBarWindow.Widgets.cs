@@ -9,6 +9,7 @@ using Windows.Media.Control;
 using WinStyler.Core.Controls;
 using WinStyler.Core.Platform;
 using WinStyler.Modules.Actions;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Modules.MenuBar;
 
@@ -53,16 +54,16 @@ public partial class MenuBarWindow
             var sp = new StackPanel { Orientation = Orientation.Horizontal };
             sp.Children.Add(_musicGlyph);
             sp.Children.Add(_musicText);
-            _musicButton = WidgetButton(sp, "Сейчас играет");
+            _musicButton = WidgetButton(sp, L.T("Сейчас играет"));
             _musicButton.Visibility = Visibility.Collapsed;
             Wire(_musicButton, (_, _) => ShowMusicMenu());
             WidgetsPanel.Children.Add(_musicButton);
             _ = InitMediaAsync();
         }
-        if (M.WidgetCpu) WidgetsPanel.Children.Add(StatWidget("", "Процессор — открыть Диспетчер задач", out _cpuText, () => ShellActions.Open("taskmgr.exe")));
-        if (M.WidgetRam) WidgetsPanel.Children.Add(StatWidget("", "Память — открыть Диспетчер задач", out _ramText, () => ShellActions.Open("taskmgr.exe")));
-        if (M.WidgetNetSpeed) WidgetsPanel.Children.Add(StatWidget("", "Скорость сети (загрузка / отдача)", out _netText, () => ShellActions.Open("ms-settings:datausage")));
-        if (M.WidgetDisk) WidgetsPanel.Children.Add(StatWidget("", "Свободно на системном диске", out _diskText, () => Finder.Finder.Open(Finder.Places.Computer)));
+        if (M.WidgetCpu) WidgetsPanel.Children.Add(StatWidget("", L.T("Процессор — открыть Диспетчер задач"), out _cpuText, () => ShellActions.Open("taskmgr.exe")));
+        if (M.WidgetRam) WidgetsPanel.Children.Add(StatWidget("", L.T("Память — открыть Диспетчер задач"), out _ramText, () => ShellActions.Open("taskmgr.exe")));
+        if (M.WidgetNetSpeed) WidgetsPanel.Children.Add(StatWidget("", L.T("Скорость сети (загрузка / отдача)"), out _netText, () => ShellActions.Open("ms-settings:datausage")));
+        if (M.WidgetDisk) WidgetsPanel.Children.Add(StatWidget("", L.T("Свободно на системном диске"), out _diskText, () => Finder.Finder.Open(Finder.Places.Computer)));
 
         bool any = _cpuText != null || _ramText != null || _netText != null || _diskText != null;
         if (any)
@@ -148,7 +149,7 @@ public partial class MenuBarWindow
     }
 
     private static string Speed(double bps) =>
-        bps >= 1024 * 1024 ? $"{bps / 1024 / 1024:0.0} МБ/с" : $"{Math.Max(0, bps) / 1024:0} КБ/с";
+        bps >= 1024 * 1024 ? L.F("{0:0.0} МБ/с", bps / 1024 / 1024) : L.F("{0:0} КБ/с", Math.Max(0, bps) / 1024);
 
     // ----- Музыка -----
 
@@ -234,9 +235,9 @@ public partial class MenuBarWindow
             bool playing = s?.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
             var m = new MacMenu();
             m.Header(_musicArtist.Length > 0 ? $"{_musicTitle} · {_musicArtist}" : _musicTitle);
-            m.Item(playing ? "Пауза" : "Воспроизвести", () => _ = s?.TryTogglePlayPauseAsync());
-            m.Item("Следующий трек", () => _ = s?.TrySkipNextAsync());
-            m.Item("Предыдущий трек", () => _ = s?.TrySkipPreviousAsync());
+            m.Item(playing ? L.T("Пауза") : L.T("Воспроизвести"), () => _ = s?.TryTogglePlayPauseAsync());
+            m.Item(L.T("Следующий трек"), () => _ = s?.TrySkipNextAsync());
+            m.Item(L.T("Предыдущий трек"), () => _ = s?.TrySkipPreviousAsync());
             return m;
         });
     }

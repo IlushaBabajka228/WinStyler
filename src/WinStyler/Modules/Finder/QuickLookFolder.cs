@@ -7,6 +7,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using WinStyler.Core.Controls;
 using WinStyler.Core.Platform;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Modules.Finder;
 
@@ -21,13 +22,13 @@ internal sealed class QuickLookFolder : ContentControl
 
     private static readonly (string Name, Color Color, string[] Ext)[] Cats =
     {
-        ("Видео", Color.FromRgb(0xFF, 0x45, 0x3A), new[] { ".mp4", ".mkv", ".avi", ".mov", ".wmv", ".webm", ".m4v", ".flv", ".ts", ".m2ts", ".3gp" }),
-        ("Изображения", Color.FromRgb(0xFF, 0xD6, 0x0A), new[] { ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".heic", ".heif", ".tif", ".tiff", ".raw", ".cr2", ".nef", ".arw", ".dng", ".psd", ".svg", ".ico", ".avif", ".jfif" }),
-        ("Музыка", Color.FromRgb(0xBF, 0x5A, 0xF2), new[] { ".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".wma", ".opus", ".alac", ".aiff" }),
-        ("Документы", Color.FromRgb(0x0A, 0x84, 0xFF), new[] { ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".ods", ".rtf", ".txt", ".md", ".epub", ".djvu", ".fb2", ".csv" }),
-        ("Архивы и образы", Color.FromRgb(0xFF, 0x9F, 0x0A), new[] { ".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz", ".iso", ".img", ".vhd", ".vhdx", ".cab", ".zst" }),
-        ("Программы", Color.FromRgb(0x30, 0xD1, 0x58), new[] { ".exe", ".dll", ".msi", ".sys", ".pak", ".bin", ".dat", ".so", ".jar", ".appx", ".msix", ".vpk", ".bundle", ".assets", ".resource" }),
-        ("Код", Color.FromRgb(0x64, 0xD2, 0xFF), new[] { ".cs", ".js", ".ts", ".py", ".java", ".cpp", ".c", ".h", ".json", ".xml", ".html", ".css", ".go", ".rs", ".php", ".rb", ".lua", ".sql", ".yaml", ".yml", ".xaml", ".pdb", ".obj" }),
+        (L.T("Видео"), Color.FromRgb(0xFF, 0x45, 0x3A), new[] { ".mp4", ".mkv", ".avi", ".mov", ".wmv", ".webm", ".m4v", ".flv", ".ts", ".m2ts", ".3gp" }),
+        (L.T("Изображения"), Color.FromRgb(0xFF, 0xD6, 0x0A), new[] { ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".heic", ".heif", ".tif", ".tiff", ".raw", ".cr2", ".nef", ".arw", ".dng", ".psd", ".svg", ".ico", ".avif", ".jfif" }),
+        (L.T("Музыка"), Color.FromRgb(0xBF, 0x5A, 0xF2), new[] { ".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".wma", ".opus", ".alac", ".aiff" }),
+        (L.T("Документы"), Color.FromRgb(0x0A, 0x84, 0xFF), new[] { ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".ods", ".rtf", ".txt", ".md", ".epub", ".djvu", ".fb2", ".csv" }),
+        (L.T("Архивы и образы"), Color.FromRgb(0xFF, 0x9F, 0x0A), new[] { ".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz", ".iso", ".img", ".vhd", ".vhdx", ".cab", ".zst" }),
+        (L.T("Программы"), Color.FromRgb(0x30, 0xD1, 0x58), new[] { ".exe", ".dll", ".msi", ".sys", ".pak", ".bin", ".dat", ".so", ".jar", ".appx", ".msix", ".vpk", ".bundle", ".assets", ".resource" }),
+        (L.T("Код"), Color.FromRgb(0x64, 0xD2, 0xFF), new[] { ".cs", ".js", ".ts", ".py", ".java", ".cpp", ".c", ".h", ".json", ".xml", ".html", ".css", ".go", ".rs", ".php", ".rb", ".lua", ".sql", ".yaml", ".yml", ".xaml", ".pdb", ".obj" }),
     };
     private static readonly int Other = Cats.Length;
     private static readonly Color OtherColor = Color.FromRgb(0x8E, 0x8E, 0x93);
@@ -97,38 +98,38 @@ internal sealed class QuickLookFolder : ContentControl
             _entry.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(FileEntry.Icon)) img.Source = _entry.Icon; };
         sp.Children.Add(img);
         sp.Children.Add(new TextBlock { Text = _entry.Name, FontSize = 18, FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap });
-        sp.Children.Add(Sub(_entry.IsDrive ? DriveKind() : _entry.IsTrashed ? "Папка в Корзине" : "Папка", 12.5, center: true, top: 2));
+        sp.Children.Add(Sub(_entry.IsDrive ? DriveKind() : _entry.IsTrashed ? L.T("Папка в Корзине") : L.T("Папка"), 12.5, center: true, top: 2));
 
         var facts = new StackPanel { Margin = new Thickness(0, 18, 0, 0) };
         string? where = _entry.IsTrashed ? _entry.Extra : _entry.IsDrive ? null : System.IO.Path.GetDirectoryName(_entry.Path.TrimEnd('\\'));
-        if (where != null) facts.Children.Add(Fact(_entry.IsTrashed ? "Удалена из" : "Где", where));
+        if (where != null) facts.Children.Add(Fact(_entry.IsTrashed ? L.T("Удалена из") : L.T("Где"), where));
         try
         {
             if (!_entry.IsDrive)
             {
                 var di = new DirectoryInfo(_entry.Path);
-                facts.Children.Add(Fact("Создана", FileOperations.FormatDate(di.CreationTime)));
-                facts.Children.Add(Fact(_entry.IsTrashed ? "Удалена" : "Изменена", FileOperations.FormatDate(_entry.IsTrashed ? _entry.Modified : di.LastWriteTime)));
+                facts.Children.Add(Fact(L.T("Создана"), FileOperations.FormatDate(di.CreationTime)));
+                facts.Children.Add(Fact(_entry.IsTrashed ? L.T("Удалена") : L.T("Изменена"), FileOperations.FormatDate(_entry.IsTrashed ? _entry.Modified : di.LastWriteTime)));
                 var attrs = new List<string>();
-                if ((di.Attributes & FileAttributes.Hidden) != 0) attrs.Add("скрытая");
-                if ((di.Attributes & FileAttributes.System) != 0) attrs.Add("системная");
-                if ((di.Attributes & FileAttributes.ReadOnly) != 0) attrs.Add("только чтение");
-                if ((di.Attributes & FileAttributes.Compressed) != 0) attrs.Add("сжатая");
-                if ((di.Attributes & FileAttributes.ReparsePoint) != 0) attrs.Add("ссылка");
-                if (attrs.Count > 0) facts.Children.Add(Fact("Атрибуты", string.Join(", ", attrs)));
+                if ((di.Attributes & FileAttributes.Hidden) != 0) attrs.Add(L.T("скрытая"));
+                if ((di.Attributes & FileAttributes.System) != 0) attrs.Add(L.T("системная"));
+                if ((di.Attributes & FileAttributes.ReadOnly) != 0) attrs.Add(L.T("только чтение"));
+                if ((di.Attributes & FileAttributes.Compressed) != 0) attrs.Add(L.T("сжатая"));
+                if ((di.Attributes & FileAttributes.ReparsePoint) != 0) attrs.Add(L.T("ссылка"));
+                if (attrs.Count > 0) facts.Children.Add(Fact(L.T("Атрибуты"), string.Join(", ", attrs)));
             }
             else
             {
                 var d = new DriveInfo(_entry.Path);
                 if (d.IsReady)
                 {
-                    facts.Children.Add(Fact("Файловая система", d.DriveFormat));
-                    facts.Children.Add(Fact("Ёмкость", FileOperations.FormatSize(d.TotalSize)));
+                    facts.Children.Add(Fact(L.T("Файловая система"), d.DriveFormat));
+                    facts.Children.Add(Fact(L.T("Ёмкость"), FileOperations.FormatSize(d.TotalSize)));
                 }
             }
         }
         catch { /* нет доступа — без дат */ }
-        if (_entry.HasTags) facts.Children.Add(Fact("Теги", string.Join(", ", _entry.Tags.Select(TagStore.Name))));
+        if (_entry.HasTags) facts.Children.Add(Fact(L.T("Теги"), string.Join(", ", _entry.Tags.Select(TagStore.Name))));
         sp.Children.Add(facts);
         return sp;
     }
@@ -140,15 +141,15 @@ internal sealed class QuickLookFolder : ContentControl
             var d = new DriveInfo(_entry.Path);
             return d.DriveType switch
             {
-                DriveType.Removable => "Съёмный диск",
-                DriveType.Network => "Сетевой диск",
-                DriveType.CDRom => "Дисковод",
-                _ => "Локальный диск",
+                DriveType.Removable => L.T("Съёмный диск"),
+                DriveType.Network => L.T("Сетевой диск"),
+                DriveType.CDRom => L.T("Дисковод"),
+                _ => L.T("Локальный диск"),
             };
         }
         catch
         {
-            return "Диск";
+            return L.T("Диск");
         }
     }
 
@@ -163,22 +164,22 @@ internal sealed class QuickLookFolder : ContentControl
         // Диск: занято / свободно — сразу, без подсчёта.
         if (_entry.IsDrive) RenderCapacity();
 
-        string size = s == null ? "Подсчёт…" : FileOperations.FormatSize(s.Size);
+        string size = s == null ? L.T("Подсчёт…") : FileOperations.FormatSize(s.Size);
         var big = new TextBlock { Text = size, FontSize = 30, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, _entry.IsDrive ? 18 : 6, 0, 0) };
         _stats.Children.Add(big);
 
-        string line = s == null ? "Смотрим, что внутри"
-            : $"{Plural(s.Files, "файл", "файла", "файлов")} · {Plural(s.Folders, "папка", "папки", "папок")}";
-        if (s is { Done: false }) line += "  ·  считаем…";
+        string line = s == null ? L.T("Смотрим, что внутри")
+            : $"{Plural(s.Files, L.T("файл"), L.T("файла"), L.T("файлов"))} · {Plural(s.Folders, L.T("папка"), L.T("папки"), L.T("папок"))}";
+        if (s is { Done: false }) line += L.T("  ·  считаем…");
         else if (s is { Done: true }) line += $"  ·  {Elapsed()}";
         _stats.Children.Add(Sub(line, 12.5, top: 2));
         if (s is { Denied: > 0 })
-            _stats.Children.Add(Sub($"Без доступа: {Plural(s.Denied, "папка", "папки", "папок")} (не учтены)", 11.5, top: 2));
+            _stats.Children.Add(Sub(L.F("Без доступа: {0} (не учтены)", Plural(s.Denied, L.T("папка"), L.T("папки"), L.T("папок"))), 11.5, top: 2));
 
         if (s == null || s.Size <= 0) return;
 
         // Состав: полоска по категориям + подписи.
-        _stats.Children.Add(Header("Из чего состоит"));
+        _stats.Children.Add(Header(L.T("Из чего состоит")));
         var parts = Enumerable.Range(0, Cats.Length + 1)
             .Select(i => (Index: i, Size: s.CatSize[i], Count: s.CatCount[i]))
             .Where(p => p.Size > 0).OrderByDescending(p => p.Size).ToList();
@@ -214,13 +215,13 @@ internal sealed class QuickLookFolder : ContentControl
         var bigFolders = s.BigChildren.Where(c => c.IsFolder && c.Size > 0).Take(5).ToList();
         if (bigFolders.Count > 0)
         {
-            _stats.Children.Add(Header("Самые большие папки"));
+            _stats.Children.Add(Header(L.T("Самые большие папки")));
             foreach (var (path, sz, _) in bigFolders) _stats.Children.Add(Row(path, sz, s.Size, folder: true));
         }
 
         if (s.BigFiles.Count > 0)
         {
-            _stats.Children.Add(Header("Самые большие файлы"));
+            _stats.Children.Add(Header(L.T("Самые большие файлы")));
             foreach (var (path, sz) in s.BigFiles) _stats.Children.Add(Row(path, sz, s.Size, folder: false));
         }
     }
@@ -228,7 +229,7 @@ internal sealed class QuickLookFolder : ContentControl
     private string Elapsed()
     {
         double sec = (DateTime.Now - _started).TotalSeconds;
-        return sec < 1 ? "посчитано" : $"посчитано за {sec:0.#} с";
+        return sec < 1 ? L.T("посчитано") : L.F("посчитано за {0:0.#} с", sec);
     }
 
     private void RenderCapacity()
@@ -239,7 +240,7 @@ internal sealed class QuickLookFolder : ContentControl
             if (!d.IsReady || d.TotalSize <= 0) return;
             long used = d.TotalSize - d.TotalFreeSpace;
             double fill = used / (double)d.TotalSize;
-            _stats.Children.Add(new TextBlock { Text = "Занято на диске", FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 6) }.WithResource(TextBlock.ForegroundProperty, "Theme.SubText"));
+            _stats.Children.Add(new TextBlock { Text = L.T("Занято на диске"), FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 6) }.WithResource(TextBlock.ForegroundProperty, "Theme.SubText"));
             var track = new Grid { Height = 12 };
             track.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(fill, 0.001), GridUnitType.Star) });
             track.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(1 - fill, 0.001), GridUnitType.Star) });
@@ -251,7 +252,7 @@ internal sealed class QuickLookFolder : ContentControl
             track.Children.Add(usedBar);
             track.Children.Add(freeBar);
             _stats.Children.Add(track);
-            _stats.Children.Add(Sub($"Занято {FileOperations.FormatSize(used)} из {FileOperations.FormatSize(d.TotalSize)} ({fill:P0})  ·  свободно {FileOperations.FormatSize(d.AvailableFreeSpace)}", 12.5, top: 6));
+            _stats.Children.Add(Sub(L.F("Занято {0} из {1} ({2:P0})  ·  свободно {3}", FileOperations.FormatSize(used), FileOperations.FormatSize(d.TotalSize), fill, FileOperations.FormatSize(d.AvailableFreeSpace)), 12.5, top: 6));
         }
         catch { /* ignore */ }
     }
@@ -408,7 +409,7 @@ internal sealed class QuickLookFolder : ContentControl
     // =====================================================================
 
     private static Color ColorOf(int i) => i < Cats.Length ? Cats[i].Color : OtherColor;
-    private static string NameOf(int i) => i < Cats.Length ? Cats[i].Name : "Другое";
+    private static string NameOf(int i) => i < Cats.Length ? Cats[i].Name : L.T("Другое");
 
     private static string Plural(int n, string one, string few, string many)
     {

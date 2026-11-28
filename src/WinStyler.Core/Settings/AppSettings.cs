@@ -1,4 +1,5 @@
 using System.IO;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Core.Settings;
 
@@ -85,6 +86,9 @@ public sealed class AppSettings
 /// <summary>Общее оформление — применяется ко всем модулям.</summary>
 public sealed class AppearanceSettings
 {
+    /// <summary>Язык интерфейса: "auto" — как в Windows, "ru", "en".</summary>
+    public string Language { get; set; } = "auto";
+
     public ThemeMode Theme { get; set; } = ThemeMode.Auto;
     public AccentColor Accent { get; set; } = AccentColor.Blue;
 
@@ -237,7 +241,7 @@ public static class DefaultApps
             if (found != null) list.Add(new DockEntry { Name = name, Path = found });
         }
 
-        AddFile("Проводник", Path.Combine(win, "explorer.exe"));
+        AddFile(L.T("Проводник"), Path.Combine(win, "explorer.exe"));
         AddFile("Microsoft Edge", Path.Combine(pf86, @"Microsoft\Edge\Application\msedge.exe"),
                                   Path.Combine(pf, @"Microsoft\Edge\Application\msedge.exe"));
         AddFile("Google Chrome", Path.Combine(pf, @"Google\Chrome\Application\chrome.exe"),
@@ -245,14 +249,14 @@ public static class DefaultApps
         AddFile("Firefox", Path.Combine(pf, @"Mozilla Firefox\firefox.exe"));
 
         if (File.Exists(Path.Combine(local, @"Microsoft\WindowsApps\wt.exe")))
-            list.Add(new DockEntry { Name = "Терминал", Path = @"shell:AppsFolder\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App" });
+            list.Add(new DockEntry { Name = L.T("Терминал"), Path = @"shell:AppsFolder\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App" });
 
-        AddFile("Блокнот", Path.Combine(sys, "notepad.exe"));
-        AddFile("Калькулятор", Path.Combine(sys, "calc.exe"));
-        AddFile("Диспетчер задач", Path.Combine(sys, "taskmgr.exe"));
+        AddFile(L.T("Блокнот"), Path.Combine(sys, "notepad.exe"));
+        AddFile(L.T("Калькулятор"), Path.Combine(sys, "calc.exe"));
+        AddFile(L.T("Диспетчер задач"), Path.Combine(sys, "taskmgr.exe"));
         list.Add(new DockEntry
         {
-            Name = "Параметры",
+            Name = L.T("Параметры"),
             Path = @"shell:AppsFolder\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel",
         });
         return list;

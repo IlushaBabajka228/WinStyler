@@ -8,6 +8,7 @@ using System.Windows.Threading;
 using WinStyler.Core.Controls;
 using WinStyler.Core.Platform;
 using WinStyler.Core.Settings;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Modules.Finder;
 
@@ -89,11 +90,11 @@ public partial class FinderWindow
         {
             string text, hint = "", glyph = "";
             if (error != null) { text = error; glyph = ""; }
-            else if (IsSearching) { text = _searchRunning ? "" : "Ничего не найдено"; hint = "Попробуйте другое слово — ищем по имени во всех вложенных папках"; glyph = ""; }
-            else if (Places.TagOf(_path) is { } tag) { text = $"Нет файлов с тегом «{TagStore.Name(tag)}»"; hint = "Отметьте файл через меню или кнопку тегов на панели"; glyph = ""; }
-            else if (_path == Places.Recent) { text = "Недавних файлов нет"; glyph = ""; }
-            else if (_path == Places.Trash) { text = "Корзина пуста"; hint = "Удалённые файлы попадают сюда — их можно вернуть"; glyph = ""; }
-            else { text = "Папка пуста"; hint ="Перетащите сюда файлы или нажмите Ctrl+Shift+N, чтобы создать папку"; }
+            else if (IsSearching) { text = _searchRunning ? "" : L.T("Ничего не найдено"); hint = L.T("Попробуйте другое слово — ищем по имени во всех вложенных папках"); glyph = ""; }
+            else if (Places.TagOf(_path) is { } tag) { text = L.F("Нет файлов с тегом «{0}»", TagStore.Name(tag)); hint = L.T("Отметьте файл через меню или кнопку тегов на панели"); glyph = ""; }
+            else if (_path == Places.Recent) { text = L.T("Недавних файлов нет"); glyph = ""; }
+            else if (_path == Places.Trash) { text = L.T("Корзина пуста"); hint = L.T("Удалённые файлы попадают сюда — их можно вернуть"); glyph = ""; }
+            else { text = L.T("Папка пуста"); hint =L.T("Перетащите сюда файлы или нажмите Ctrl+Shift+N, чтобы создать папку"); }
             EmptyText.Text = text;
             EmptyHint.Text = hint;
             EmptyHint.Visibility = hint.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -160,10 +161,10 @@ public partial class FinderWindow
         ListHeader.Children.Clear();
         var cols = new (string Title, FinderSort Sort, string Key)[]
         {
-            ("Имя", FinderSort.Name, "Finder.ColName"),
-            (InTrash ? "Дата удаления" : "Дата изменения", FinderSort.Modified, "Finder.ColDate"),
-            ("Размер", FinderSort.Size, "Finder.ColSize"),
-            (InTrash ? "Откуда удалён" : "Тип", FinderSort.Kind, "Finder.ColKind"),
+            (L.T("Имя"), FinderSort.Name, "Finder.ColName"),
+            (InTrash ? L.T("Дата удаления") : L.T("Дата изменения"), FinderSort.Modified, "Finder.ColDate"),
+            (L.T("Размер"), FinderSort.Size, "Finder.ColSize"),
+            (InTrash ? L.T("Откуда удалён") : L.T("Тип"), FinderSort.Kind, "Finder.ColKind"),
         };
         for (int i = 0; i < cols.Length; i++)
         {

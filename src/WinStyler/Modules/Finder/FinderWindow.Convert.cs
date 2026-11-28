@@ -2,6 +2,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Input;
 using WinStyler.Core.Controls;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Modules.Finder;
 
@@ -20,7 +21,7 @@ public partial class FinderWindow
     {
         var m = new MacMenu();
         string? group = null;
-        m.Header(files.Count == 1 ? $"Конвертировать «{Path.GetFileName(files[0])}» в" : $"Конвертировать {files.Count} файла(ов) в");
+        m.Header(files.Count == 1 ? L.F("Конвертировать «{0}» в", Path.GetFileName(files[0])) : L.F("Конвертировать {0} файла(ов) в", files.Count));
         foreach (var t in Converter.TargetsFor(files))
         {
             if (t.Group != group && group != null) m.Separator();
@@ -29,7 +30,7 @@ public partial class FinderWindow
             m.Item(t.Title, () => RunConvert(files, target));
         }
         if (files.Count > 1 && files.All(Converter.IsImage))
-            m.Separator().Item("Все картинки — в один PDF", () => RunQuick(() => Converter.ImagesToPdf(files)));
+            m.Separator().Item(L.T("Все картинки — в один PDF"), () => RunQuick(() => Converter.ImagesToPdf(files)));
         m.ShowAtCursor(ContentHost);
     }
 
@@ -41,8 +42,8 @@ public partial class FinderWindow
         for (int i = 0; i < files.Count; i++)
         {
             StatusText.Text = files.Count == 1
-                ? $"Конвертация «{Path.GetFileName(files[i])}»…"
-                : $"Конвертация {i + 1} из {files.Count}: «{Path.GetFileName(files[i])}»…";
+                ? L.F("Конвертация «{0}»…", Path.GetFileName(files[i]))
+                : L.F("Конвертация {0} из {1}: «{2}»…", i + 1, files.Count, Path.GetFileName(files[i]));
             try
             {
                 last = await target.Run(files[i]);
@@ -57,13 +58,13 @@ public partial class FinderWindow
         if (last != null) SelectAfterChange(last);
         UpdateStatus();
         if (errors.Count > 0)
-            MacDialog.Alert(this, "Не всё получилось сконвертировать", string.Join("\n", errors.Take(6)));
+            MacDialog.Alert(this, L.T("Не всё получилось сконвертировать"), string.Join("\n", errors.Take(6)));
     }
 
     private static string Friendly(Exception ex) => ex switch
     {
-        COMException c when (uint)c.HResult == 0x80080005 => "Office не отвечает — закройте открытые окна Word/Excel и попробуйте снова.",
-        COMException => "Office не смог открыть файл (он повреждён или защищён паролем).",
+        COMException c when (uint)c.HResult == 0x80080005 => L.T("Office не отвечает — закройте открытые окна Word/Excel и попробуйте снова."),
+        COMException => L.T("Office не смог открыть файл (он повреждён или защищён паролем)."),
         _ => ex.Message,
     };
 }

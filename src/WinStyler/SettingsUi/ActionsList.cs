@@ -4,6 +4,7 @@ using System.Windows.Media;
 using WinStyler.Core.Controls;
 using WinStyler.Core.Settings;
 using WinStyler.Modules.Actions;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.SettingsUi;
 
@@ -22,8 +23,8 @@ public sealed class ActionsList : ContentControl
             var row = new DockPanel();
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(buttons, Dock.Right);
-            var edit = new Button { Content = "Изменить", Style = SettingsPage.Res<Style>("MacButton") };
-            var del = new Button { Content = "Удалить", Style = SettingsPage.Res<Style>("MacButton"), Margin = new Thickness(6, 0, 0, 0) };
+            var edit = new Button { Content = L.T("Изменить"), Style = SettingsPage.Res<Style>("MacButton") };
+            var del = new Button { Content = L.T("Удалить"), Style = SettingsPage.Res<Style>("MacButton"), Margin = new Thickness(6, 0, 0, 0) };
             var action = a;
             edit.Click += (_, _) => { if (ActionEditor.Edit(Window.GetWindow(this), action, false)) Save(); };
             del.Click += (_, _) => { Actions.Remove(action); Save(); };
@@ -39,28 +40,28 @@ public sealed class ActionsList : ContentControl
             row.Children.Add(icon);
             var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             info.Children.Add(new TextBlock { Text = a.Title }.WithResource(TextBlock.ForegroundProperty, "Theme.Text"));
-            string hk = a.Hotkey.Length == 0 ? "без горячей клавиши"
-                : HotkeyService.Failed.Contains(a.Hotkey) ? $"{a.Hotkey} — занято другой программой" : a.Hotkey;
+            string hk = a.Hotkey.Length == 0 ? L.T("без горячей клавиши")
+                : HotkeyService.Failed.Contains(a.Hotkey) ? L.F("{0} — занято другой программой", a.Hotkey) : a.Hotkey;
             info.Children.Add(new TextBlock
             {
-                Text = $"{hk} · {(a.ShowInMenuBar ? "в строке меню" : "только бинд")} · {a.Target}",
+                Text = $"{hk} · {(a.ShowInMenuBar ? L.T("в строке меню") : L.T("только бинд"))} · {a.Target}",
                 Style = SettingsPage.Res<Style>("Hint"), TextTrimming = TextTrimming.CharacterEllipsis,
             });
             row.Children.Add(info);
             card.Children.Add(new Border { Style = SettingsPage.Res<Style>("Row"), Child = row });
         }
 
-        var add = new Button { Content = "Добавить…", Style = SettingsPage.Res<Style>("AccentButton"), HorizontalAlignment = HorizontalAlignment.Left };
+        var add = new Button { Content = L.T("Добавить…"), Style = SettingsPage.Res<Style>("AccentButton"), HorizontalAlignment = HorizontalAlignment.Left };
         add.Click += (_, _) =>
         {
             var m = new MacMenu();
-            m.Header("Готовые");
+            m.Header(L.T("Готовые"));
             foreach (var (title, label, target) in ActionRunner.Presets)
             {
                 var (t, l, g) = (title, label, target);
                 m.Item($"{l}  {t}", () => AddNew(new CustomAction { Title = t, Label = l, Target = g }));
             }
-            m.Separator().Item("Своя программа, файл, ссылка или команда…", () => AddNew(new CustomAction()));
+            m.Separator().Item(L.T("Своя программа, файл, ссылка или команда…"), () => AddNew(new CustomAction()));
             m.ShowBelow(add, 4);
         };
         var addRow = new DockPanel();

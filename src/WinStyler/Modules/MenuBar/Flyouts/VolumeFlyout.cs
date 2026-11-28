@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using WinStyler.Core.Controls;
 using WinStyler.Core.Platform;
 using static WinStyler.Core.Controls.FlyoutUi;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Modules.MenuBar.Flyouts;
 
@@ -13,11 +14,11 @@ public sealed class VolumeFlyout : FlyoutWindow
     {
         var state = AudioService.Get();
         var root = new StackPanel { Width = 300 };
-        root.Children.Add(Header("Звук"));
+        root.Children.Add(Header(L.T("Звук")));
 
         if (state == null)
         {
-            root.Children.Add(Row(null, "Устройство вывода не найдено"));
+            root.Children.Add(Row(null, L.T("Устройство вывода не найдено")));
         }
         else
         {
@@ -56,7 +57,7 @@ public sealed class VolumeFlyout : FlyoutWindow
             line.Children.Add(slider);
 
             var volume = new StackPanel();
-            var caption = Text("Громкость", 12.5, bold: true);
+            var caption = Text(L.T("Громкость"), 12.5, bold: true);
             caption.Margin = new Thickness(6, 0, 0, 2);
             volume.Children.Add(caption);
             volume.Children.Add(line);
@@ -65,15 +66,15 @@ public sealed class VolumeFlyout : FlyoutWindow
             if (!string.IsNullOrEmpty(state.DeviceName))
             {
                 var device = new StackPanel();
-                device.Children.Add(Section("Устройство вывода"));
+                device.Children.Add(Section(L.T("Устройство вывода")));
                 device.Children.Add(Row(IconCircle("\uE7F5", true, 26), state.DeviceName, right: Glyph("\uE73E", 12)));
                 root.Children.Add(Module(device, new Thickness(4, 0, 4, 4)));
             }
         }
 
         root.Children.Add(Divider());
-        root.Children.Add(Link("Микшер громкости…", () => { ShellActions.Open("ms-settings:apps-volume"); Close(); }));
-        root.Children.Add(Link("Настройки звука…", () => { ShellActions.Open("ms-settings:sound"); Close(); }));
+        root.Children.Add(Link(L.T("Микшер громкости…"), () => { ShellActions.Open("ms-settings:apps-volume"); Close(); }));
+        root.Children.Add(Link(L.T("Настройки звука…"), () => { ShellActions.Open("ms-settings:sound"); Close(); }));
         Body = root;
     }
 }

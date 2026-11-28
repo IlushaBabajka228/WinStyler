@@ -5,6 +5,7 @@ using System.Text;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using WinStyler.Core.Platform;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Modules.Finder;
 
@@ -30,7 +31,7 @@ public static class QuickActions
     public static Task<string> Compress(IReadOnlyList<string> paths) => Task.Run(() =>
     {
         string dir = Path.GetDirectoryName(paths[0].TrimEnd('\\'))!;
-        string baseName = paths.Count == 1 ? Path.GetFileNameWithoutExtension(paths[0].TrimEnd('\\')) : "Архив";
+        string baseName = paths.Count == 1 ? Path.GetFileNameWithoutExtension(paths[0].TrimEnd('\\')) : L.T("Архив");
         string zip = Path.Combine(dir, FileOperations.UniqueName(dir, baseName, ".zip"));
 
         using var archive = ZipFile.Open(zip, ZipArchiveMode.Create, Encoding.UTF8);
@@ -167,7 +168,7 @@ public static class QuickActions
 
     public static string NewTextFile(string dir)
     {
-        string path = Path.Combine(dir, FileOperations.UniqueName(dir, "Новый документ", ".txt"));
+        string path = Path.Combine(dir, FileOperations.UniqueName(dir, L.T("Новый документ"), ".txt"));
         File.WriteAllText(path, "");
         return path;
     }

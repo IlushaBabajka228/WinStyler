@@ -10,6 +10,7 @@ using System.Windows.Threading;
 using WinStyler.Core.Controls;
 using WinStyler.Core.Platform;
 using WinStyler.Core.Settings;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Modules.Finder;
 
@@ -141,7 +142,7 @@ public partial class FinderWindow
             panel.Children.Add(wrap);
         }
 
-        panel.Children.Add(SectionHeader("Информация"));
+        panel.Children.Add(SectionHeader(L.T("Информация")));
         var rows = new StackPanel();
         panel.Children.Add(rows);
 
@@ -164,10 +165,10 @@ public partial class FinderWindow
                 var d = new DriveInfo(entry.Path);
                 if (d.IsReady)
                 {
-                    Row("Всего", FileOperations.FormatSize(d.TotalSize));
-                    Row("Свободно", FileOperations.FormatSize(d.AvailableFreeSpace));
-                    Row("Занято", FileOperations.FormatSize(d.TotalSize - d.TotalFreeSpace));
-                    Row("Файловая система", d.DriveFormat);
+                    Row(L.T("Всего"), FileOperations.FormatSize(d.TotalSize));
+                    Row(L.T("Свободно"), FileOperations.FormatSize(d.AvailableFreeSpace));
+                    Row(L.T("Занято"), FileOperations.FormatSize(d.TotalSize - d.TotalFreeSpace));
+                    Row(L.T("Файловая система"), d.DriveFormat);
                     rows.Children.Add(UsageBar((d.TotalSize - d.TotalFreeSpace) / (double)d.TotalSize));
                 }
             }
@@ -181,11 +182,11 @@ public partial class FinderWindow
             if (entry.IsFolder && computeSize)
             {
                 // Размер папки считаем в фоне — Проводник Windows этого не показывает.
-                var sizeText = new TextBlock { Text = "Расчёт…", FontSize = 12, TextAlignment = TextAlignment.Right };
+                var sizeText = new TextBlock { Text = L.T("Расчёт…"), FontSize = 12, TextAlignment = TextAlignment.Right };
                 var g = new Grid { Margin = new Thickness(0, 4, 0, 4) };
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 g.ColumnDefinitions.Add(new ColumnDefinition());
-                g.Children.Add(new TextBlock { Text = "Размер", FontSize = 12 }.WithResource(TextBlock.ForegroundProperty, "Theme.SubText"));
+                g.Children.Add(new TextBlock { Text = L.T("Размер"), FontSize = 12 }.WithResource(TextBlock.ForegroundProperty, "Theme.SubText"));
                 Grid.SetColumn(sizeText, 1);
                 g.Children.Add(sizeText);
                 rows.Children.Add(g);
@@ -194,19 +195,19 @@ public partial class FinderWindow
                 {
                     if (t.IsCompletedSuccessfully && !ct.IsCancellationRequested)
                     {
-                        sizeText.Text = $"{FileOperations.FormatSize(t.Result.Size)}, {FileOperations.Plural(t.Result.Count, "объект", "объекта", "объектов")}";
+                        sizeText.Text = $"{FileOperations.FormatSize(t.Result.Size)}, {FileOperations.Plural(t.Result.Count, L.T("объект"), L.T("объекта"), L.T("объектов"))}";
                         entry.Size = t.Result.Size;
                     }
                 }, TaskScheduler.FromCurrentSynchronizationContext());
             }
-            else if (!entry.IsFolder) Row("Размер", $"{FileOperations.FormatSize(entry.Size)} ({entry.Size:N0} байт)".Replace(' ', ' '));
+            else if (!entry.IsFolder) Row(L.T("Размер"), L.F("{0} ({1:N0} байт)", FileOperations.FormatSize(entry.Size), entry.Size).Replace(' ', ' '));
 
             if (!entry.IsFolder && QuickActions.IsImage(entry.Path) && QuickActions.PixelSize(entry.Path) is { } px)
-                Row("Разрешение", $"{px.W} × {px.H}");
-            Row("Создан", FileOperations.FormatDate(fi.CreationTime));
-            Row("Изменён", FileOperations.FormatDate(fi.LastWriteTime));
-            Row("Открыт", FileOperations.FormatDate(fi.LastAccessTime));
-            Row("Где", Path.GetDirectoryName(entry.Path.TrimEnd('\\')) ?? "");
+                Row(L.T("Разрешение"), $"{px.W} × {px.H}");
+            Row(L.T("Создан"), FileOperations.FormatDate(fi.CreationTime));
+            Row(L.T("Изменён"), FileOperations.FormatDate(fi.LastWriteTime));
+            Row(L.T("Открыт"), FileOperations.FormatDate(fi.LastAccessTime));
+            Row(L.T("Где"), Path.GetDirectoryName(entry.Path.TrimEnd('\\')) ?? "");
         }
         catch { /* файл исчез */ }
         return Scrollable(panel);
@@ -233,13 +234,13 @@ public partial class FinderWindow
 
         panel.Children.Add(new TextBlock
         {
-            Text = $"{FileOperations.Plural(sel.Count, "объект", "объекта", "объектов")}", FontSize = 15, FontWeight = FontWeights.SemiBold,
+            Text = $"{FileOperations.Plural(sel.Count, L.T("объект"), L.T("объекта"), L.T("объектов"))}", FontSize = 15, FontWeight = FontWeights.SemiBold,
             TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 0, 0, 3),
         });
         var size = new TextBlock { FontSize = 12, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 0, 0, 14) }
             .WithResource(TextBlock.ForegroundProperty, "Theme.SubText");
         panel.Children.Add(size);
-        size.Text = "Расчёт…";
+        size.Text = L.T("Расчёт…");
         var paths = sel.Where(s => !s.IsDrive).Select(s => s.Path).ToList();
         _ = Task.Run(() =>
         {
@@ -253,7 +254,7 @@ public partial class FinderWindow
             return total;
         }, ct).ContinueWith(t =>
         {
-            if (t.IsCompletedSuccessfully && !ct.IsCancellationRequested) size.Text = "Всего " + FileOperations.FormatSize(t.Result);
+            if (t.IsCompletedSuccessfully && !ct.IsCancellationRequested) size.Text = L.T("Всего ") + FileOperations.FormatSize(t.Result);
         }, TaskScheduler.FromCurrentSynchronizationContext());
 
         if (paths.Count > 0)
@@ -276,7 +277,7 @@ public partial class FinderWindow
         {
             var hint = new TextBlock
             {
-                Text = "Выберите файл, чтобы увидеть сведения о нём", TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center,
+                Text = L.T("Выберите файл, чтобы увидеть сведения о нём"), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center,
                 Margin = new Thickness(24, 60, 24, 0), FontSize = 12.5,
             }.WithResource(TextBlock.ForegroundProperty, "Theme.SubText");
             return hint;
@@ -436,27 +437,27 @@ public partial class FinderWindow
             var f = files[0];
             if (QuickActions.IsImage(f.Path))
             {
-                yield return ("", "Повернуть влево", () => RunQuick(() => QuickActions.Rotate(f.Path, clockwise: false), f.Path));
-                yield return ("", "Повернуть вправо", () => RunQuick(() => QuickActions.Rotate(f.Path, clockwise: true), f.Path));
+                yield return ("", L.T("Повернуть влево"), () => RunQuick(() => QuickActions.Rotate(f.Path, clockwise: false), f.Path));
+                yield return ("", L.T("Повернуть вправо"), () => RunQuick(() => QuickActions.Rotate(f.Path, clockwise: true), f.Path));
                 if (!f.Extension.Equals(".png", StringComparison.OrdinalIgnoreCase))
-                    yield return ("", "В PNG", () => RunQuick(() => QuickActions.Convert(f.Path, ".png")));
+                    yield return ("", L.T("В PNG"), () => RunQuick(() => QuickActions.Convert(f.Path, ".png")));
                 if (!f.Extension.Equals(".jpg", StringComparison.OrdinalIgnoreCase) && !f.Extension.Equals(".jpeg", StringComparison.OrdinalIgnoreCase))
-                    yield return ("", "В JPEG", () => RunQuick(() => QuickActions.Convert(f.Path, ".jpg")));
-                yield return ("", "Сделать обоями", () =>
+                    yield return ("", L.T("В JPEG"), () => RunQuick(() => QuickActions.Convert(f.Path, ".jpg")));
+                yield return ("", L.T("Сделать обоями"), () =>
                 {
-                    if (!QuickActions.SetWallpaper(f.Path)) Alert("Не удалось установить обои.");
+                    if (!QuickActions.SetWallpaper(f.Path)) Alert(L.T("Не удалось установить обои."));
                 });
             }
             if (QuickActions.IsZip(f.Path))
-                yield return ("", "Распаковать", () => RunQuick(() => QuickActions.Extract(f.Path)));
+                yield return ("", L.T("Распаковать"), () => RunQuick(() => QuickActions.Extract(f.Path)));
         }
         if (ConvertibleFiles(sel) is { } conv)
-            yield return ("\uE8AB", "Конвертировать", () => ShowConvertMenu(conv));
+            yield return ("\uE8AB", L.T("Конвертировать"), () => ShowConvertMenu(conv));
         if (files.Count > 1 && files.All(x => Converter.IsImage(x.Path)))
-            yield return ("\uEA90", "Объединить в PDF", () => RunQuick(() => Converter.ImagesToPdf(files.Select(x => x.Path).ToList())));
-        yield return ("", "Сжать в ZIP", () => RunQuick(() => QuickActions.Compress(files.Select(x => x.Path).ToList())));
+            yield return ("\uEA90", L.T("Объединить в PDF"), () => RunQuick(() => Converter.ImagesToPdf(files.Select(x => x.Path).ToList())));
+        yield return ("", L.T("Сжать в ZIP"), () => RunQuick(() => QuickActions.Compress(files.Select(x => x.Path).ToList())));
         if (files.Count > 1 && !IsSearching)
-            yield return ("", "Переименовать…", () => BatchRename(files));
+            yield return ("", L.T("Переименовать…"), () => BatchRename(files));
     }
 
     /// <summary>Выполнить действие в фоне; результат (новый файл) — выделить.</summary>
@@ -471,7 +472,7 @@ public partial class FinderWindow
         }
         catch (Exception ex)
         {
-            Alert($"Не получилось:\n{ex.Message}");
+            Alert(L.F("Не получилось:\n{0}", ex.Message));
         }
         finally
         {
@@ -490,7 +491,7 @@ public partial class FinderWindow
         }
         catch (Exception ex)
         {
-            Alert($"Не получилось:\n{ex.Message}");
+            Alert(L.F("Не получилось:\n{0}", ex.Message));
         }
         finally
         {
@@ -527,7 +528,7 @@ public partial class FinderWindow
         }
         catch (Exception ex)
         {
-            Alert($"Не удалось создать файл:\n{ex.Message}");
+            Alert(L.F("Не удалось создать файл:\n{0}", ex.Message));
         }
     }
 

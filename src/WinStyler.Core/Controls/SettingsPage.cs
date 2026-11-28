@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using WinStyler.Core.Settings;
 using WinStyler.Core.Theming;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Core.Controls;
 
@@ -218,14 +219,14 @@ public sealed class CardBuilder
 
     private static string AccentName(AccentColor c) => c switch
     {
-        AccentColor.Purple => "Фиолетовый",
-        AccentColor.Pink => "Розовый",
-        AccentColor.Red => "Красный",
-        AccentColor.Orange => "Оранжевый",
-        AccentColor.Yellow => "Жёлтый",
-        AccentColor.Green => "Зелёный",
-        AccentColor.Graphite => "Графитовый",
-        _ => "Синий",
+        AccentColor.Purple => L.T("Фиолетовый"),
+        AccentColor.Pink => L.T("Розовый"),
+        AccentColor.Red => L.T("Красный"),
+        AccentColor.Orange => L.T("Оранжевый"),
+        AccentColor.Yellow => L.T("Жёлтый"),
+        AccentColor.Green => L.T("Зелёный"),
+        AccentColor.Graphite => L.T("Графитовый"),
+        _ => L.T("Синий"),
     };
 
     public CardBuilder Custom(FrameworkElement element)

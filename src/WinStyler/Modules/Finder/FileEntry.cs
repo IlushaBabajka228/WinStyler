@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows.Media;
 using WinStyler.Core.Platform;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Modules.Finder;
 
@@ -57,7 +58,7 @@ public sealed class FileEntry : INotifyPropertyChanged
 
     public string ModifiedText => FileOperations.FormatDate(Modified);
     public string SizeText => IsDrive ? Extra ?? "—" : IsFolder && Size < 0 ? "—" : FileOperations.FormatSize(Size);
-    public string Kind => IsDrive ? "Диск" : IsFolder ? "Папка" : FileOperations.TypeName(Extension);
+    public string Kind => IsDrive ? L.T("Диск") : IsFolder ? L.T("Папка") : FileOperations.TypeName(Extension);
 
     /// <summary>Последняя колонка списка: тип, а в Корзине — откуда удалён.</summary>
     public string KindColumn => IsTrashed ? Extra ?? "" : Kind;

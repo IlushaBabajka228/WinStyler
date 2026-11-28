@@ -14,6 +14,7 @@ using WinStyler.Core.Interop;
 using WinStyler.Core.Platform;
 using WinStyler.Core.Settings;
 using WinStyler.Core.Theming;
+using WinStyler.Core.Localization;
 
 namespace WinStyler.Modules.Docking;
 
@@ -413,7 +414,7 @@ public partial class DockWindow : Window
         var used = new HashSet<AppWindowGroup>();
 
         if (D.ShowStartButton)
-            desired.Add(GetOrCreate(StartId, () => new DockItem { Id = StartId, Kind = DockItemKind.Start, Name = "Пуск" }));
+            desired.Add(GetOrCreate(StartId, () => new DockItem { Id = StartId, Kind = DockItemKind.Start, Name = L.T("Пуск") }));
 
         foreach (var entry in D.Items)
         {
@@ -467,7 +468,7 @@ public partial class DockWindow : Window
         if (D.ShowTrash)
         {
             desired.Add(GetOrCreate(SeparatorId, () => new DockItem { Id = SeparatorId, Kind = DockItemKind.Separator }));
-            desired.Add(GetOrCreate(TrashId, () => new DockItem { Id = TrashId, Kind = DockItemKind.Trash, Name = "Корзина", Path = ShellActions.RecycleBinLaunch }));
+            desired.Add(GetOrCreate(TrashId, () => new DockItem { Id = TrashId, Kind = DockItemKind.Trash, Name = L.T("Корзина"), Path = ShellActions.RecycleBinLaunch }));
         }
 
         foreach (var item in desired)
@@ -1027,7 +1028,7 @@ public partial class DockWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Не удалось запустить «{item.Name}»:\n{ex.Message}", "WinStyler", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(L.F("Не удалось запустить «{0}»:\n{1}", item.Name, ex.Message), "WinStyler", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -1051,8 +1052,8 @@ public partial class DockWindow : Window
     {
         var dialog = new OpenFileDialog
         {
-            Title = $"Иконка для «{item.Name}»",
-            Filter = "Картинки|*.png;*.ico;*.jpg;*.jpeg;*.bmp|Все файлы|*.*",
+            Title = L.F("Иконка для «{0}»", item.Name),
+            Filter = L.T("Картинки|*.png;*.ico;*.jpg;*.jpeg;*.bmp|Все файлы|*.*"),
         };
         if (dialog.ShowDialog(this) != true) return;
         try
@@ -1067,7 +1068,7 @@ public partial class DockWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Не удалось поставить иконку:\n{ex.Message}", "WinStyler");
+            MessageBox.Show(L.F("Не удалось поставить иконку:\n{0}", ex.Message), "WinStyler");
         }
     }
 
@@ -1151,15 +1152,15 @@ public partial class DockWindow : Window
     {
         e.Handled = true;
         var menu = new MacMenu()
-            .Item("Настройки Dock…", () => Shell.OpenSettings("dock"))
-            .Item(D.AutoHide ? "Выключить автоскрытие" : "Включить автоскрытие", () => { D.AutoHide = !D.AutoHide; SettingsStore.NotifyChanged(); })
-            .Item(D.Magnification > 0.01 ? "Выключить увеличение" : "Включить увеличение", () =>
+            .Item(L.T("Настройки Dock…"), () => Shell.OpenSettings("dock"))
+            .Item(D.AutoHide ? L.T("Выключить автоскрытие") : L.T("Включить автоскрытие"), () => { D.AutoHide = !D.AutoHide; SettingsStore.NotifyChanged(); })
+            .Item(D.Magnification > 0.01 ? L.T("Выключить увеличение") : L.T("Включить увеличение"), () =>
             {
                 D.Magnification = D.Magnification > 0.01 ? 0 : 0.5;
                 SettingsStore.NotifyChanged();
             })
             .Separator()
-            .Item("Выйти из WinStyler", Shell.Exit);
+            .Item(L.T("Выйти из WinStyler"), Shell.Exit);
         ShowMenu(menu, Plate);
     }
 
@@ -1173,18 +1174,18 @@ public partial class DockWindow : Window
         switch (item.Kind)
         {
             case DockItemKind.Start:
-                menu.Item("Открыть «Пуск»", ShellActions.OpenStartMenu)
-                    .Item("Параметры Windows", () => ShellActions.Open("ms-settings:"))
+                menu.Item(L.T("Открыть «Пуск»"), ShellActions.OpenStartMenu)
+                    .Item(L.T("Параметры Windows"), () => ShellActions.Open("ms-settings:"))
                     .Separator()
-                    .Item("Убрать «Пуск» из Dock", () => { D.ShowStartButton = false; SettingsStore.NotifyChanged(); });
+                    .Item(L.T("Убрать «Пуск» из Dock"), () => { D.ShowStartButton = false; SettingsStore.NotifyChanged(); });
                 break;
 
             case DockItemKind.Trash:
-                menu.Item("Открыть", () => OpenTrash(item))
+                menu.Item(L.T("Открыть"), () => OpenTrash(item))
                     .Separator()
-                    .Item("Очистить корзину…", () =>
+                    .Item(L.T("Очистить корзину…"), () =>
                     {
-                        if (RecycleBin.IsEmpty() || !MacDialog.Confirm(null, "Удалить всё из Корзины навсегда?", "Это действие нельзя отменить.", "Очистить", destructive: true)) return;
+                        if (RecycleBin.IsEmpty() || !MacDialog.Confirm(null, L.T("Удалить всё из Корзины навсегда?"), L.T("Это действие нельзя отменить."), L.T("Очистить"), destructive: true)) return;
                         RecycleBin.Empty();
                         item.Icon = LoadIcon(item);
                         Finder.Finder.RefreshTrash();
@@ -1196,7 +1197,7 @@ public partial class DockWindow : Window
                 var _lastForeground = NativeMethods.GetForegroundWindow();
                 if (windows.Count > 0)
                 {
-                    menu.Header(windows.Count == 1 ? "Окно" : $"Окна ({windows.Count})");
+                    menu.Header(windows.Count == 1 ? L.T("Окно") : L.F("Окна ({0})", windows.Count));
                     foreach (var w in windows.Take(10))
                     {
                         var title = NativeMethods.GetText(w);
@@ -1208,29 +1209,29 @@ public partial class DockWindow : Window
                     menu.Separator();
                 }
 
-                menu.Item(windows.Count > 0 ? "Новое окно" : "Открыть", () => Launch(item));
+                menu.Item(windows.Count > 0 ? L.T("Новое окно") : L.T("Открыть"), () => Launch(item));
                 if (Finder.Finder.HandlesDockPath(item.Path))
-                    menu.Item("Проводник Windows", () => ShellActions.Open(Directory.Exists(item.Path) ? item.Path : "explorer.exe"));
-                menu.Item(item.IsPinned ? "Убрать из Dock" : "Оставить в Dock", () => { if (item.IsPinned) Unpin(item); else Pin(item); });
+                    menu.Item(L.T("Проводник Windows"), () => ShellActions.Open(Directory.Exists(item.Path) ? item.Path : "explorer.exe"));
+                menu.Item(item.IsPinned ? L.T("Убрать из Dock") : L.T("Оставить в Dock"), () => { if (item.IsPinned) Unpin(item); else Pin(item); });
 
                 string file = item.Path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)
                     ? AppIdentity.ResolveShortcut(item.Path) ?? item.Path
                     : item.Path;
                 if (File.Exists(file))
-                    menu.Item("Показать в Проводнике", () => ShellActions.Open("explorer.exe", $"/select,\"{file}\""));
+                    menu.Item(L.T("Показать в Проводнике"), () => ShellActions.Open("explorer.exe", $"/select,\"{file}\""));
 
                 menu.Separator();
-                menu.Item("Сменить иконку…", () => ChangeIcon(item));
+                menu.Item(L.T("Сменить иконку…"), () => ChangeIcon(item));
                 if (D.CustomIcons.ContainsKey(IconKey(item)))
-                    menu.Item("Вернуть стандартную иконку", () => ResetIcon(item));
+                    menu.Item(L.T("Вернуть стандартную иконку"), () => ResetIcon(item));
 
                 if (windows.Count > 0)
                 {
                     menu.Separator();
-                    menu.Item("Скрыть", () => windows.ForEach(ShellActions.Minimize));
-                    menu.Item("Завершить", () => windows.ForEach(ShellActions.Close));
+                    menu.Item(L.T("Скрыть"), () => windows.ForEach(ShellActions.Minimize));
+                    menu.Item(L.T("Завершить"), () => windows.ForEach(ShellActions.Close));
                     if (item.Pids.Count > 0)
-                        menu.Item("Завершить принудительно", () => ShellActions.Kill(item.Pids));
+                        menu.Item(L.T("Завершить принудительно"), () => ShellActions.Kill(item.Pids));
                 }
                 break;
         }
