@@ -136,6 +136,19 @@ public static class AppCatalog
 
     public static AppEntry? Find(string id) => _apps.FirstOrDefault(a => a.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// Как <see cref="Find"/>, но программа, которой нет в списке Windows (exe, найденный поиском),
+    /// тоже находится — по пути к файлу. Нужна для групп и закреплённых: туда можно добавить любую программу.
+    /// </summary>
+    public static AppEntry? Resolve(string id)
+    {
+        if (Find(id) is { } app) return app;
+        if (!new AppEntry("", id).IsFile || !File.Exists(id)) return null;
+        string name = ExeIndex.Items.FirstOrDefault(e => e.Path.Equals(id, StringComparison.OrdinalIgnoreCase))?.Name
+                      ?? Path.GetFileNameWithoutExtension(id);
+        return new AppEntry(name, id) { Alias = Path.GetFileNameWithoutExtension(id) };
+    }
+
     public static void Launch(AppEntry app, bool admin = false)
     {
         if (admin)

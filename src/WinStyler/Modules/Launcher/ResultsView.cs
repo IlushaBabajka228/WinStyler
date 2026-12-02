@@ -197,6 +197,8 @@ public sealed class ResultsView : Border
             m.Separator();
             bool pinned = Launcher.IsPinned(r.App);
             m.Item(pinned ? L.T("Открепить от «Пуска»") : L.T("Закрепить в «Пуске»"), () => Launcher.Pin(r.App, !pinned));
+            var app = r.App;
+            m.Item(L.T("Добавить в группу…"), () => Dispatcher.BeginInvoke(() => StartMenuWindow.GroupPicker(anchor, app)));
             if (Launcher.CanAddToDock(r.App)) m.Item(L.T("Добавить в Dock"), () => Launcher.AddToDock(r.App));
         }
         if (r.RevealPath != null) m.Item(L.T("Показать в папке"), () => Chosen?.Invoke(r, true));

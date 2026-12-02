@@ -160,7 +160,7 @@ public static class Launcher
     {
         var apps = AppCatalog.Apps;
         if (S.Pinned != null)
-            return S.Pinned.Select(AppCatalog.Find).Where(a => a != null).Select(a => a!).ToList();
+            return S.Pinned.Select(AppCatalog.Resolve).Where(a => a != null).Select(a => a!).ToList();
 
         var result = new List<AppEntry>();
         foreach (var names in Suggested)

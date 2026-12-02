@@ -66,7 +66,7 @@ public static class StartGroups
         var apps = AppCatalog.Apps;
         if (S.Groups != null)
         {
-            return S.Groups.Select(g => new GroupView(g, g.Apps.Select(AppCatalog.Find).Where(a => a != null).Select(a => a!).ToList())).ToList();
+            return S.Groups.Select(g => new GroupView(g, g.Apps.Select(AppCatalog.Resolve).Where(a => a != null).Select(a => a!).ToList())).ToList();
         }
         return Auto(apps).Where(g => g.Apps.Count > 0).ToList();
     }

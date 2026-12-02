@@ -620,7 +620,7 @@ public sealed class StartMenuWindow : LauncherWindow
                 if (e.Data.GetData(DragFormat) is string id && !id.Equals(app.Id, StringComparison.OrdinalIgnoreCase))
                 {
                     if (Launcher.Pinned().Any(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase))) Launcher.MovePinned(id, index);
-                    else if (AppCatalog.Find(id) is { } dropped)
+                    else if (AppCatalog.Resolve(id) is { } dropped)
                     {
                         // Перетащили незакреплённую программу на закреплённые — закрепляем на этом месте.
                         Launcher.Pin(dropped, true);
@@ -675,7 +675,7 @@ public sealed class StartMenuWindow : LauncherWindow
             Launcher.Pin(app, !isPinned);
             ShowPage();
         });
-        m.Item(L.T("Добавить в группу…"), () => Dispatcher.BeginInvoke(() => GroupPicker(app)));
+        m.Item(L.T("Добавить в группу…"), () => Dispatcher.BeginInvoke(() => GroupPicker(this, app, ShowPage)));
         if (group != null)
             m.Item(L.F("Убрать из «{0}»", group.Name), () =>
             {
@@ -686,9 +686,13 @@ public sealed class StartMenuWindow : LauncherWindow
         if (AppCatalog.FilePath(app) is { } file) m.Item(L.T("Показать в папке"), () => RunAfterDismiss(() => Launcher.Reveal(file)));
     }
 
-    /// <summary>Меню «в какую группу»: существующие группы и «Новая группа…».</summary>
-    private void GroupPicker(AppEntry app)
+    /// <summary>
+    /// Меню «в какую группу»: существующие группы и «Новая группа…». Работает для любой программы —
+    /// закреплённой или нет, из списка или найденной поиском. Общее для «Пуска» и Spotlight.
+    /// </summary>
+    internal static void GroupPicker(FrameworkElement anchor, AppEntry app, Action? changed = null)
     {
+        var owner = anchor as Window ?? Window.GetWindow(anchor);
         var m = new MacMenu().Header(L.F("Добавить «{0}» в группу", app.Name));
         foreach (var g in StartGroups.Current())
         {
@@ -698,19 +702,19 @@ public sealed class StartMenuWindow : LauncherWindow
             {
                 if (inside) StartGroups.Remove(group, app);
                 else StartGroups.Add(group, app);
-                ShowPage();
+                changed?.Invoke();
             }, check: inside);
         }
         m.Separator();
-        m.Item(L.T("Новая группа…"), () => Dispatcher.BeginInvoke(() =>
+        m.Item(L.T("Новая группа…"), () => anchor.Dispatcher.BeginInvoke(() =>
         {
-            if (MacDialog.Prompt(this, L.T("Новая группа"), "", L.T("Создать")) is { } name)
+            if (MacDialog.Prompt(owner, L.T("Новая группа"), "", L.T("Создать")) is { } name)
             {
                 StartGroups.Create(name, app);
-                ShowPage();
+                changed?.Invoke();
             }
         }));
-        m.ShowAtCursor(this);
+        m.ShowAtCursor(anchor);
     }
 
     // ---------- Группы ----------
@@ -773,7 +777,7 @@ public sealed class StartMenuWindow : LauncherWindow
         add.Drop += (_, e) =>
         {
             e.Handled = true;
-            if (e.Data.GetData(DragFormat) is string id && AppCatalog.Find(id) is { } app)
+            if (e.Data.GetData(DragFormat) is string id && AppCatalog.Resolve(id) is { } app)
                 Dispatcher.BeginInvoke(() =>
                 {
                     if (MacDialog.Prompt(this, L.T("Новая группа"), "", L.T("Создать")) is { } name) { StartGroups.Create(name, app); ShowPage(); }
@@ -834,7 +838,7 @@ public sealed class StartMenuWindow : LauncherWindow
         box.Drop += (_, e) =>
         {
             e.Handled = true;
-            if (e.Data.GetData(DragFormat) is string id && AppCatalog.Find(id) is { } app)
+            if (e.Data.GetData(DragFormat) is string id && AppCatalog.Resolve(id) is { } app)
             {
                 StartGroups.Add(g.Group, app);
                 ShowPage();
@@ -946,7 +950,7 @@ public sealed class StartMenuWindow : LauncherWindow
         scroll.Drop += (_, e) =>
         {
             e.Handled = true;
-            if (e.Data.GetData(DragFormat) is string id && AppCatalog.Find(id) is { } app)
+            if (e.Data.GetData(DragFormat) is string id && AppCatalog.Resolve(id) is { } app)
             {
                 StartGroups.Add(g.Group, app);
                 _openGroup = StartGroups.Find(g.Group.Id, g.Group.Name)?.Id ?? _openGroup;
