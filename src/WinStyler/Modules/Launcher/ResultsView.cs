@@ -191,9 +191,9 @@ public sealed class ResultsView : Border
     {
         var m = new MacMenu();
         m.Item(r.Kind == ResultKind.Calc ? L.T("Скопировать") : L.T("Открыть"), () => Chosen?.Invoke(r, false));
+        if (r.OpenAdmin != null) m.Item(L.T("Запустить от имени администратора"), () => Chosen?.Invoke(AsAdmin(r), false));
         if (r.App != null)
         {
-            m.Item(L.T("Запустить от имени администратора"), () => Launcher.Launch(r.App, admin: true));
             m.Separator();
             bool pinned = Launcher.IsPinned(r.App);
             m.Item(pinned ? L.T("Открепить от «Пуска»") : L.T("Закрепить в «Пуске»"), () => Launcher.Pin(r.App, !pinned));
@@ -239,6 +239,8 @@ public sealed class ResultsView : Border
         }
     }
 
+    private static SearchResult AsAdmin(SearchResult r) => new() { Title = r.Title, Kind = ResultKind.Command, Open = r.OpenAdmin! };
+
     /// <summary>Клавиши навигации из поля поиска. true — обработано.</summary>
     public bool HandleKey(KeyEventArgs e)
     {
@@ -250,6 +252,9 @@ public sealed class ResultsView : Border
             case Key.Up: _moved = true; Select(_selected - 1); return true;
             case Key.PageDown: _moved = true; Select(_selected + 6); return true;
             case Key.PageUp: _moved = true; Select(_selected - 6); return true;
+            case Key.Enter when Selected is { OpenAdmin: not null } a && ctrl && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift):
+                Chosen?.Invoke(AsAdmin(a), false);
+                return true;
             case Key.Enter when Selected is { } r:
                 if (ctrl && r.RevealPath == null) return true;
                 Chosen?.Invoke(r, ctrl);

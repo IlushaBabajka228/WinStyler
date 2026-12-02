@@ -47,6 +47,14 @@ public abstract class LauncherWindow : Window
         {
             // Открыто своё контекстное меню или диалог — это не «клик мимо».
             if (MacMenu.OpenCount > 0 || OwnedWindows.Count > 0) return;
+            // Сразу после открытия фокус иногда уводит сама Windows (отпускание клавиши Win, полноэкранная игра) —
+            // окно мелькало и пропадало. Первые полсекунды не сдаёмся и забираем фокус обратно.
+            if (IsShown && (DateTime.Now - _presentedAt).TotalMilliseconds < 600 && _reclaims < 3 && !UserClickedElsewhere())
+            {
+                _reclaims++;
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () => { if (IsShown) Launcher.ForceForeground(this); });
+                return;
+            }
             Dismiss();
         };
         PreviewKeyDown += (_, e) =>
@@ -86,8 +94,28 @@ public abstract class LauncherWindow : Window
     /// <summary>Окно на экране и не в процессе закрытия.</summary>
     public bool IsShown => IsVisible && !_dismissing;
 
+    private DateTime _presentedAt;
+    private int _reclaims;
+
+    /// <summary>Пользователь сам кликнул куда-то (кнопка мыши сейчас нажата) — это настоящий «клик мимо».</summary>
+    private static bool UserClickedElsewhere() =>
+        (NativeMethods.GetAsyncKeyState(0x01) & 0x8000) != 0 || (NativeMethods.GetAsyncKeyState(0x02) & 0x8000) != 0;
+
+    /// <summary>Окно показано и сейчас активно (а не спряталось позади полноэкранного окна).</summary>
+    public bool IsForeground => IsShown && IsActive;
+
+    /// <summary>Окно уже на экране, но потеряло фокус или ушло под другое окно — просто поднять его, без анимации.</summary>
+    public void Reactivate()
+    {
+        _presentedAt = DateTime.Now;
+        _reclaims = 0;
+        Launcher.ForceForeground(this);
+    }
+
     public void Present()
     {
+        _presentedAt = DateTime.Now;
+        _reclaims = 0;
         _generation++;
         _dismissing = false;
         OnPresent();

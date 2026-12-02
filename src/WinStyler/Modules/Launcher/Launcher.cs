@@ -5,6 +5,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using WinStyler.Core.Controls;
 using WinStyler.Core.Icons;
+using WinStyler.Core.Interop;
 using WinStyler.Core.Localization;
 using WinStyler.Core.Platform;
 using WinStyler.Core.Settings;
@@ -52,7 +53,10 @@ public static class Launcher
         }
         if (_spotlight is { IsShown: true }) _spotlight.Dismiss();
         _start ??= new StartMenuWindow();
-        if (_start.IsShown) _start.Dismiss();
+        // Открыт, но не в фокусе (например, полноэкранная игра перехватила его) — второе нажатие поднимает его,
+        // а не закрывает. Иначе Win срабатывал «через раз».
+        if (_start.IsForeground) _start.Dismiss();
+        else if (_start.IsShown) _start.Reactivate();
         else _start.Present();
     }
 
@@ -60,7 +64,8 @@ public static class Launcher
     {
         if (_start is { IsShown: true }) _start.Dismiss();
         _spotlight ??= new SpotlightWindow();
-        if (_spotlight.IsShown) _spotlight.Dismiss();
+        if (_spotlight.IsForeground) _spotlight.Dismiss();
+        else if (_spotlight.IsShown) _spotlight.Reactivate();
         else _spotlight.Present();
     }
 
@@ -256,6 +261,9 @@ public static class Launcher
         bool attached = fgThread != me && AttachThreadInput(me, fgThread, true);
         try
         {
+            // Поверх всех «поверх всех» окон (полноэкранные видео и игры тоже бывают Topmost).
+            NativeMethods.SetWindowPos(hwnd, new IntPtr(-1) /* HWND_TOPMOST */, 0, 0, 0, 0,
+                NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE);
             SetForegroundWindow(hwnd);
             BringWindowToTop(hwnd);
         }

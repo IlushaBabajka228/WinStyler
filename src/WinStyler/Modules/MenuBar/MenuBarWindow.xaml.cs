@@ -43,6 +43,7 @@ public partial class MenuBarWindow : Window
         InitializeComponent();
 
         _clockTimer.Tick += (_, _) => UpdateClock();
+        _autoHideTimer.Tick += (_, _) => AutoHideTick();
         _statusTimer.Tick += (_, _) => UpdateStatus();
         _foreground.Changed += _ => { UpdateAppName(); UpdateKeyboardLayout(); };
 
@@ -191,21 +192,78 @@ public partial class MenuBarWindow : Window
     private void Position()
     {
         Left = 0;
-        Top = 0;
+        Top = AutoHiding ? -(1 - _shown) * BarHeight : 0;
         Width = SystemParameters.PrimaryScreenWidth;
         Height = BarHeight;
         if (_hwnd != IntPtr.Zero && M.Enabled)
         {
-            var dpi = VisualTreeHelper.GetDpi(this);
-            _appBar.Set(_hwnd, AppBar.ABE_TOP, (int)Math.Ceiling(BarHeight * dpi.DpiScaleY));
+            // Спрятанная строка меню место сверху не занимает — окна разворачиваются до самого края.
+            if (M.AutoHide) _appBar.Remove();
+            else
+            {
+                var dpi = VisualTreeHelper.GetDpi(this);
+                _appBar.Set(_hwnd, AppBar.ABE_TOP, (int)Math.Ceiling(BarHeight * dpi.DpiScaleY));
+            }
         }
     }
 
     private void UpdateVisibility()
     {
         if (!M.Enabled) return;
-        var v = WindowWatcher.FullscreenActive ? Visibility.Hidden : Visibility.Visible;
+        bool revealInFs = SettingsStore.Current.Dock.RevealInFullscreen;
+        if (WindowWatcher.FullscreenActive && !_wasFullscreen)
+        {
+            // В полноэкранный режим строка меню уходит сразу, без анимации.
+            _shown = 0;
+            _keepUntil = DateTime.MinValue;
+            Top = -BarHeight;
+        }
+        _wasFullscreen = WindowWatcher.FullscreenActive;
+        var v = WindowWatcher.FullscreenActive && !revealInFs ? Visibility.Hidden : Visibility.Visible;
         if (Visibility != v) Visibility = v;
+        if (AutoHiding) { _autoHideTimer.Start(); AutoHideTick(); }
+        else if (_shown < 1 || Top != 0) { _shown = 1; Top = 0; _autoHideTimer.Stop(); }
+    }
+
+    // ----- Автоскрытие -----
+
+    private readonly DispatcherTimer _autoHideTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
+    private double _shown = 1;            // 1 — строка видна, 0 — уехала за верхний край
+    private DateTime _keepUntil;
+    private DateTime _lastTick;
+    private bool _wasFullscreen;
+
+    private static bool AutoHiding => M.AutoHide || (WindowWatcher.FullscreenActive && SettingsStore.Current.Dock.RevealInFullscreen);
+
+    private void AutoHideTick()
+    {
+        var now = DateTime.Now;
+        double dt = _lastTick == default ? 0.016 : Math.Clamp((now - _lastTick).TotalSeconds, 0, 0.1);
+        _lastTick = now;
+        if (!M.Enabled || !AutoHiding)
+        {
+            _autoHideTimer.Stop();
+            if (_shown != 1) { _shown = 1; Top = 0; }
+            return;
+        }
+        bool need = _flyout != null || MacMenu.OpenCount > 0;
+        if (!need && NativeMethods.GetCursorPos(out var cp))
+        {
+            var screen = NativeMethods.PrimaryMonitorRect();
+            double scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
+            bool inX = cp.X >= screen.Left && cp.X < screen.Right;
+            // Выезжает от самого края, а уже выехавшая держится, пока курсор над ней.
+            need = inX && (cp.Y <= screen.Top + 1 || (_shown > 0.6 && cp.Y <= screen.Top + (BarHeight + 6) * scale));
+        }
+        if (need) _keepUntil = now.AddMilliseconds(450);
+        double target = now < _keepUntil ? 1 : 0;
+        double was = _shown;
+        _shown = target > _shown ? Math.Min(1, _shown + dt * 7) : Math.Max(0, _shown - dt * 5);
+        double eased = 1 - Math.Pow(1 - _shown, 3);
+        double top = -(1 - eased) * BarHeight;
+        if (Math.Abs(Top - top) > 0.01) Top = top;
+        if (was == 0 && _shown > 0 && _hwnd != IntPtr.Zero)
+            NativeMethods.SetWindowPos(_hwnd, new IntPtr(-1), 0, 0, 0, 0, NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
     }
 
     private async Task CheckBluetoothAsync()
@@ -228,7 +286,7 @@ public partial class MenuBarWindow : Window
         var parts = new List<string>();
         if (M.ClockShowWeekday) parts.Add(culture.TextInfo.ToTitleCase(now.ToString("ddd", culture)));
         if (M.ClockShowDate) parts.Add(now.ToString("d MMM", culture));
-        parts.Add(now.ToString(M.ClockShowSeconds ? "HH:mm:ss" : "HH:mm", culture));
+        parts.Add(Shell.FormatTime(now, M.ClockShowSeconds));
         ClockText.Text = string.Join("  ", parts);
 
         // Следующий тик — ровно в начале следующей секунды.
@@ -411,6 +469,13 @@ public partial class MenuBarWindow : Window
         .Item(L.T("Параметры Windows…"), () => ShellActions.Open("ms-settings:"), "Win+I")
         .Item(L.T("Настройки WinStyler…"), () => Shell.OpenSettings())
         .Item(L.T("Диспетчер задач"), () => ShellActions.Open("taskmgr.exe"), "Ctrl+Shift+Esc")
+        .Item(L.T("Очистка диска…"), () => Cleaner.CleanerWindow.ShowSingle())
+        .Separator()
+        .Item(M.AutoHide ? L.T("Всегда показывать строку меню") : L.T("Автоматически скрывать строку меню"), () =>
+        {
+            M.AutoHide = !M.AutoHide;
+            SettingsStore.NotifyChanged();
+        })
         .Separator()
         .Item(L.T("Режим сна"), PowerActions.Sleep)
         .Item(L.T("Перезагрузить…"), () => Confirm(L.T("Перезагрузить компьютер?"), PowerActions.Restart))

@@ -13,7 +13,7 @@
         UseLayoutRounding="True">
     <!-- Своя "шапка" как у окна настроек: системный заголовок убран, тень и скругления сохраняются -->
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="52" GlassFrameThickness="-1" ResizeBorderThickness="6"
+        <WindowChrome CaptionHeight="52" GlassFrameThickness="-1" ResizeBorderThickness="5"
                       UseAeroCaptionButtons="False" CornerRadius="0"/>
     </WindowChrome.WindowChrome>
 
@@ -176,7 +176,8 @@
 
         <!-- Виртуализированный список: держит на экране только видимые строки — тысячи файлов не тормозят -->
         <ControlTemplate x:Key="VirtualItems" TargetType="ItemsControl">
-            <ScrollViewer x:Name="Scroll" Focusable="False" CanContentScroll="True"
+            <!-- Отступ справа: полоса прокрутки не залезает на рамку, за которую тянут размер окна -->
+            <ScrollViewer x:Name="Scroll" Focusable="False" CanContentScroll="True" Margin="0,0,5,0"
                           HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
                           Padding="{TemplateBinding Padding}">
                 <ItemsPresenter/>

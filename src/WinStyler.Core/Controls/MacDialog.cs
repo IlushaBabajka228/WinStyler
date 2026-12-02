@@ -18,8 +18,9 @@ namespace WinStyler.Core.Controls;
 public sealed class MacDialog : Window
 {
     private bool _result;
+    private readonly TextBox? _input;
 
-    private MacDialog(string title, string text, string ok, string? cancel, bool destructive)
+    private MacDialog(string title, string text, string ok, string? cancel, bool destructive, string? input = null)
     {
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
@@ -42,6 +43,18 @@ public sealed class MacDialog : Window
             var body = new TextBlock { Text = text, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
             body.SetResourceReference(TextBlock.ForegroundProperty, "Glass.SubText");
             panel.Children.Add(body);
+        }
+
+        if (input != null)
+        {
+            _input = new TextBox { Text = input, FontSize = 13, Padding = new Thickness(7, 5, 7, 5), Margin = new Thickness(0, 12, 0, 0), BorderThickness = new Thickness(1) };
+            _input.SetResourceReference(BackgroundProperty, "Glass.Control");
+            _input.SetResourceReference(ForegroundProperty, "Glass.Text");
+            _input.SetResourceReference(BorderBrushProperty, "Glass.Separator");
+            _input.SetResourceReference(System.Windows.Controls.Primitives.TextBoxBase.CaretBrushProperty, "Glass.Text");
+            _input.SetResourceReference(System.Windows.Controls.Primitives.TextBoxBase.SelectionBrushProperty, "Theme.Accent");
+            panel.Children.Add(_input);
+            Loaded += (_, _) => { _input.Focus(); _input.SelectAll(); };
         }
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
@@ -127,6 +140,15 @@ public sealed class MacDialog : Window
     /// <summary>Спросить подтверждение. destructive — главная кнопка красная (удаление).</summary>
     public static bool Confirm(Window? owner, string title, string text, string ok, bool destructive = false, string? cancel = null) =>
         Run(owner, new MacDialog(title, text, ok, cancel ?? L.T("Отмена"), destructive));
+
+    /// <summary>Спросить строку (например, название). null — отменили или ввели пустое.</summary>
+    public static string? Prompt(Window? owner, string title, string initial, string ok)
+    {
+        var d = new MacDialog(title, "", ok, L.T("Отмена"), false, initial);
+        if (!Run(owner, d)) return null;
+        var text = d._input?.Text.Trim();
+        return string.IsNullOrEmpty(text) ? null : text;
+    }
 
     /// <summary>Просто сообщение с кнопкой «ОК».</summary>
     public static void Alert(Window? owner, string title, string text = "") =>

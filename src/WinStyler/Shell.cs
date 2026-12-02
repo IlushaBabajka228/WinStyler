@@ -20,7 +20,13 @@ public static class Shell
     private static bool _cleaned;
 
     /// <summary>Сколько места сверху занимает строка меню (DIP).</summary>
-    public static double TopInset => SettingsStore.Current.MenuBar.Enabled ? MenuBarWindow.BarHeight : 0;
+    public static double TopInset => SettingsStore.Current.MenuBar is { Enabled: true, AutoHide: false } ? MenuBarWindow.BarHeight : 0;
+
+    /// <summary>Время в формате, выбранном в настройках часов (24 или 12 часов).</summary>
+    public static string FormatTime(DateTime t, bool seconds = false) =>
+        SettingsStore.Current.MenuBar.Clock12h
+            ? t.ToString(seconds ? "h:mm:ss tt" : "h:mm tt", System.Globalization.CultureInfo.InvariantCulture)
+            : t.ToString(seconds ? "HH:mm:ss" : "HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 
     public static void Start()
     {
@@ -30,6 +36,7 @@ public static class Shell
         TaskbarService.ApplySettings();
         WindowWatcher.Start();
         ToastPlacement.Start();
+        Core.Controls.AutoScroll.Install();
 
         _menuBar = new MenuBarWindow();
         _menuBar.Show();
@@ -39,6 +46,7 @@ public static class Shell
         _dock.Show();
         Modules.Actions.HotkeyService.Apply();
         Modules.Launcher.Launcher.Apply();
+        Modules.Finder.ExplorerRedirect.Apply();
 
         SettingsStore.Changed += ApplyAll;
         ThemeManager.SystemThemeChanged += () => { _applied = null; SettingsStore.NotifyChanged(); };
@@ -81,6 +89,7 @@ public static class Shell
         if (common || Changed(1)) _dock?.ApplySettings();
         if (Changed(2) || Changed(5)) Modules.Actions.HotkeyService.Apply();
         if (Changed(4) || Changed(5)) Modules.Launcher.Launcher.Apply();
+        if (Changed(4)) Modules.Finder.ExplorerRedirect.Apply();
         if (common) { Modules.Launcher.Launcher.ClearIcons(); Modules.Launcher.Launcher.Rebuild(); }
     }
 
@@ -116,6 +125,7 @@ public static class Shell
         _cleaned = true;
         try { SettingsStore.Save(); } catch { /* ignore */ }
         try { Modules.Launcher.Launcher.Shutdown(); } catch { /* ignore */ }
+        try { Modules.Finder.ExplorerRedirect.Stop(); } catch { /* ignore */ }
         try { _dock?.Cleanup(); } catch { /* ignore */ }
         try { _menuBar?.Cleanup(); } catch { /* ignore */ }
         try { ToastPlacement.Stop(); } catch { /* ignore */ }

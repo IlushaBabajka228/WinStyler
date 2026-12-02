@@ -153,13 +153,17 @@ public partial class SettingsWindow : Window
                     new[] { (L.T("Сразу"), 0.0), (L.T("0,5 секунды"), 0.5), (L.T("1 секунда"), 1.0), (L.T("1,5 секунды"), 1.5), (L.T("2 секунды"), 2.0), (L.T("3 секунды"), 3.0), (L.T("5 секунд"), 5.0) },
                     () => d.AutoHideDelay, v => d.AutoHideDelay = v,
                     L.T("Сколько Dock ждёт после того, как курсор ушёл, прежде чем спрятаться"))
+                .Toggle(L.T("Показывать Dock в полноэкранных программах"), () => d.RevealInFullscreen, v => d.RevealInFullscreen = v,
+                    L.T("В играх и видео на весь экран Dock спрятан и выезжает, если довести курсор до края экрана"))
+                .Toggle(L.T("Миниатюры окон"), () => d.WindowPicker, v => d.WindowPicker = v,
+                    L.T("Если у программы открыто несколько окон, клик по иконке покажет их превью — выберите нужное"))
                 .Toggle(L.T("Анимировать открытие программ"), () => d.AnimateLaunch, v => d.AnimateLaunch = v)
                 .Toggle(L.T("Показывать индикаторы открытых программ"), () => d.ShowIndicators, v => d.ShowIndicators = v)
                 .Toggle(L.T("Показывать открытые незакреплённые программы"), () => d.ShowRunningApps, v => d.ShowRunningApps = v))
             .Section(L.T("Значки"))
             .Card(c => c
                 .Toggle(L.T("Кнопка «Пуск»"), () => d.ShowStartButton, v => d.ShowStartButton = v)
-                .Toggle(L.T("Корзина"), () => d.ShowTrash, v => d.ShowTrash = v))
+                .Toggle(L.T("Корзина"), () => d.ShowTrash, v => d.ShowTrash = v, L.T("Выключите, чтобы убрать Корзину из Dock")))
             .Hint(L.T("Перетаскивайте иконки, чтобы поменять порядок. Открытая программа, поставленная среди закреплённых, закрепится на этом месте. Утащите иконку вверх из Dock — она открепится. Бросьте файл или ярлык на Dock — он закрепится. Правый клик по иконке — меню."))
             .Build();
     }
@@ -170,10 +174,14 @@ public partial class SettingsWindow : Window
         return new SettingsPage(L.T("Строка меню"), Changed)
             .Card(c => c
                 .Toggle(L.T("Показывать строку меню вверху экрана"), () => m.Enabled, v => m.Enabled = v)
+                .Toggle(L.T("Автоматически скрывать строку меню"), () => m.AutoHide, v => m.AutoHide = v,
+                    L.T("Строка меню прячется и выезжает, когда курсор касается верхнего края экрана"))
                 .Toggle(L.T("Название активной программы"), () => m.ShowAppName, v => m.ShowAppName = v))
             .Section(L.T("Часы"))
             .Card(c => c
                 .Toggle(L.T("Показывать часы"), () => m.ShowClock, v => m.ShowClock = v)
+                .Picker(L.T("Формат времени"), new[] { (L.T("24 часа (13:05)"), false), (L.T("12 часов (1:05 PM)"), true) },
+                    () => m.Clock12h, v => m.Clock12h = v)
                 .Toggle(L.T("День недели"), () => m.ClockShowWeekday, v => m.ClockShowWeekday = v)
                 .Toggle(L.T("Дата"), () => m.ClockShowDate, v => m.ClockShowDate = v)
                 .Toggle(L.T("Секунды"), () => m.ClockShowSeconds, v => m.ClockShowSeconds = v))
@@ -219,7 +227,11 @@ public partial class SettingsWindow : Window
                 .Toggle(L.T("Открывать из Dock вместо Проводника Windows"), () => x.ReplaceInDock, v => x.ReplaceInDock = v,
                     L.T("Иконка «Проводник» и закреплённые папки в Dock откроются здесь. Проводник Windows — в меню иконки."))
                 .Toggle(L.T("Win+E открывает этот Проводник"), () => x.ReplaceWinE, v => x.ReplaceWinE = v,
-                    L.T("Вместо Проводника Windows. В окнах, запущенных от администратора, откроется Проводник Windows")))
+                    L.T("Вместо Проводника Windows. В окнах, запущенных от администратора, откроется Проводник Windows"))
+                .Toggle(L.T("Открывать здесь папки из других программ"), () => x.ReplaceSystemWindows, v => x.ReplaceSystemWindows = v,
+                    L.T("«Показать в папке» в браузере, CapCut, торрент-клиенте и т.п. откроет этот Проводник. Панель управления и системные места — как раньше"))
+                .Button(L.T("Очистка диска"), L.T("Открыть"), () => Modules.Cleaner.CleanerWindow.ShowSingle(),
+                    L.T("Временные файлы, кэш браузеров и программ, отчёты об ошибках")))
             .Section(L.T("Вид"))
             .Card(c => c
                 .Picker(L.T("Вид по умолчанию"), new[] { (L.T("Значки"), FinderView.Icons), (L.T("Список"), FinderView.List), (L.T("Колонки"), FinderView.Columns) },
@@ -246,7 +258,14 @@ public partial class SettingsWindow : Window
                 .Toggle(L.T("Клавиша Windows открывает «Пуск» WinStyler"), () => st.ReplaceStartMenu, v => st.ReplaceStartMenu = v,
                     L.T("Сочетания вроде Win+E, Win+D и Win+Shift+S работают как обычно"))
                 .Toggle(L.T("Ctrl+Esc тоже открывает «Пуск»"), () => st.CtrlEsc, v => st.CtrlEsc = v)
+                .Picker(L.T("Вид"), new[] { (L.T("Окно над Dock"), "menu"), (L.T("Во весь экран"), "full") }, () => st.Layout, v => st.Layout = v,
+                    L.T("Переключить можно и кнопкой внизу «Пуска»"))
+                .Slider(L.T("Прозрачность"), new[] { L.T("Плотнее"), L.T("Прозрачнее") }, () => st.Transparency, v => st.Transparency = v)
+                .Toggle(L.T("Виджеты на главной"), () => st.ShowWidgets, v => st.ShowWidgets = v,
+                    L.T("Загрузка процессора и памяти, быстрые действия, группы программ"))
                 .Toggle(L.T("Показывать недавние файлы"), () => st.ShowRecent, v => st.ShowRecent = v)
+                .Button(L.T("Группы программ"), L.T("Разложить заново"), () => { st.Groups = null; Changed(); },
+                    L.T("Группы собираются сами по типу программ. Перетащите программу на группу во вкладке «Группы», чтобы добавить"))
                 .Button(L.T("Закреплённые программы"), L.T("Сбросить"), () => { st.Pinned = null; Changed(); },
                     L.T("Вернуть подборку по умолчанию. Закрепить или открепить — правый клик по программе в «Пуске»")))
             .Section(L.T("Поиск"))

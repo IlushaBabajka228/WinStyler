@@ -114,6 +114,18 @@ public sealed class StartSettings
 
     public bool ShowRecent { get; set; } = true;
 
+    /// <summary>"menu" — окно над Dock, "full" — на весь экран (как Launchpad).</summary>
+    public string Layout { get; set; } = "menu";
+
+    /// <summary>Прозрачность фона «Пуска»: 0 — плотный, 1 — почти прозрачный.</summary>
+    public double Transparency { get; set; } = 0.3;
+
+    /// <summary>Виджеты на главной: система, быстрые действия, группы.</summary>
+    public bool ShowWidgets { get; set; } = true;
+
+    /// <summary>Группы программ (папки «Игры», «Работа»…). null — собираем сами по типу программ.</summary>
+    public List<StartGroup>? Groups { get; set; }
+
     /// <summary>Закреплённые программы (идентификаторы из shell:AppsFolder). null — подобрать самим.</summary>
     public List<string>? Pinned { get; set; }
 
@@ -128,6 +140,16 @@ public sealed class StartSettings
 
     /// <summary>Сколько раз запускали программу из «Пуска» и поиска — частые выше в результатах.</summary>
     public Dictionary<string, int> Launches { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>Группа программ в «Пуске».</summary>
+public sealed class StartGroup
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = "";
+    public string Color { get; set; } = "#0A84FF";
+    /// <summary>Идентификаторы программ (как в shell:AppsFolder или путь к exe).</summary>
+    public List<string> Apps { get; set; } = new();
 }
 
 public sealed class DockEntry
@@ -151,6 +173,10 @@ public sealed class DockSettings
     public bool ShowRunningApps { get; set; } = true;
     public bool ShowStartButton { get; set; } = true;
     public bool ShowTrash { get; set; } = true;
+    /// <summary>В полноэкранных программах Dock прячется, но выезжает, если довести курсор до края экрана.</summary>
+    public bool RevealInFullscreen { get; set; } = true;
+    /// <summary>Клик по программе с несколькими окнами показывает их миниатюры (иначе — переключает по очереди).</summary>
+    public bool WindowPicker { get; set; } = true;
     public List<DockEntry> Items { get; set; } = new();
 
     /// <summary>Свои иконки: путь приложения (в нижнем регистре) → путь к картинке.</summary>
@@ -162,6 +188,10 @@ public sealed class DockSettings
 public sealed class MenuBarSettings
 {
     public bool Enabled { get; set; } = true;
+    /// <summary>Строка меню спрятана и выезжает, когда курсор касается верхнего края экрана.</summary>
+    public bool AutoHide { get; set; }
+    /// <summary>Часы в 12-часовом формате (1:05 PM) вместо 24-часового (13:05).</summary>
+    public bool Clock12h { get; set; }
     public bool ShowAppName { get; set; } = true;
     public bool ShowClock { get; set; } = true;
     public bool ClockShowDate { get; set; } = true;
@@ -207,6 +237,9 @@ public sealed class ExplorerSettings
 
     /// <summary>Win+E открывает Проводник WinStyler вместо Проводника Windows.</summary>
     public bool ReplaceWinE { get; set; } = true;
+
+    /// <summary>Окна Проводника Windows, которые открывают другие программы («Показать в папке»), открываются здесь.</summary>
+    public bool ReplaceSystemWindows { get; set; } = true;
 
     public FinderView View { get; set; } = FinderView.Icons;
     public double IconSize { get; set; } = 64;

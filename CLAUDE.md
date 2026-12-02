@@ -34,6 +34,16 @@ Dock и строка меню в стиле macOS для Windows. WPF, .NET 8 (`
 `Modules/Launcher`: `StartKeyHook` — низкоуровневый хук клавиатуры в своём потоке: одиночное нажатие Win глушится «пустой» клавишей (VK 0xE8) и открывает наш «Пуск», сочетания Win+… проходят. Инжектированный ввод (SendInput, Windows-MCP) хук пропускает — проверять Win можно только настоящей клавиатурой.
 `AppCatalog` (Core) — программы из shell:AppsFolder + ярлыки с рабочего стола + Dock. `SearchEngine` — программы, настройки/команды (`Catalog`), калькулятор, раскладка (`Layout.Swap`), файлы из индекса Windows через ADODB (путь брать из System.ItemUrl — ItemPathDisplay «русифицирован»). Окна прячутся, а не закрываются (`LauncherWindow`). Поиск — Alt+Space (RegisterHotKey в `HotkeyService`; Windows-MCP Shortcut шлёт пробел символом, хоткей не срабатывает — тестировать через keybd_event).
 
+## v0.8.0 (правки по отзыву тестировщика)
+- «Пуск»: вкладки Главная / Группы / Все программы, виджеты (система, быстрые действия, группы), вид «во весь экран» (`Start.Layout` = menu/full), прозрачность (`Start.Transparency`).
+  Группы — `Launcher/StartGroups.cs`: пока `Start.Groups == null`, раскладка автоматическая по типу программ; первое изменение сохраняет группы в настройки.
+- Поиск находит любой exe на диске: `Core/Platform/ExeIndex.cs` (App Paths, PATH, Program Files, Steam и папки игр).
+- `WinStyler.exe --start` / `--spotlight` открывают «Пуск» / поиск в запущенной копии — так и тестировать (хук пропускает инжектированный Win).
+- `Finder/ExplorerRedirect.cs` — окна Проводника Windows из других программ («Показать в папке») открываются в нашем; системные места остаются в Windows.
+- `Modules/Cleaner` — очистка диска (Spotify\Data — отдельный пункт, выключен: там скачанная музыка).
+- Dock: выбор окна с миниатюрами DWM (`Docking/WindowPicker.cs`), выезжает в полноэкранных программах, Корзину можно убрать.
+- Строка меню: автоскрытие, 12-часовой формат (`Shell.FormatTime`). Core: `AutoScroll` (нажатие колеса), `DragGhost` (картинка при перетаскивании), `MacDialog.Prompt`.
+
 ## Языки (v0.6.0)
 Весь текст интерфейса пишется по-русски и оборачивается в `L.T("…")` (с подстановками — `L.F("… {0}", x)`), в XAML — `{loc:T '…'}`
 (`xmlns:loc="clr-namespace:WinStyler.Core.Localization;assembly=WinStyler.Core"`). Русская фраза — ключ; английский перевод — `src/WinStyler.Core/Localization/en.json` (встроенный ресурс).

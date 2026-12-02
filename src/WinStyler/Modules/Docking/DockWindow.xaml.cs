@@ -356,11 +356,39 @@ public partial class DockWindow : Window
         }
     }
 
+    private bool _fullscreen;
+
+    /// <summary>Полноэкранная программа: Dock уезжает за край и выезжает, только если курсор коснётся края экрана.</summary>
+    private static bool FullscreenAutoHide => WindowWatcher.FullscreenActive && D.RevealInFullscreen;
+
     private void UpdateVisibility()
     {
-        var v = WindowWatcher.FullscreenActive ? Visibility.Hidden : Visibility.Visible;
+        bool fs = WindowWatcher.FullscreenActive;
+        if (fs && !_fullscreen)
+        {
+            // Входим в полноэкранный режим — Dock сразу прячется, без «проезда» по видео.
+            _visibleUntil = DateTime.MinValue;
+            _hide = 1;
+            _hideVelocity = 0;
+        }
+        _fullscreen = fs;
+        var v = fs && !D.RevealInFullscreen ? Visibility.Hidden : Visibility.Visible;
         if (Visibility != v) Visibility = v;
         if (v != Visibility.Visible) _glass.SetShown(false);
+    }
+
+    private bool _raised;
+
+    /// <summary>Поднять Dock над полноэкранным окном (оно тоже бывает «поверх всех»).</summary>
+    private void RaiseAboveFullscreen(bool shown)
+    {
+        if (shown == _raised || _hwnd == IntPtr.Zero) return;
+        _raised = shown;
+        if (!shown) return;
+        var glass = new WindowInteropHelper(_glass).Handle;
+        if (glass != IntPtr.Zero)
+            NativeMethods.SetWindowPos(glass, new IntPtr(-1), 0, 0, 0, 0, NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+        NativeMethods.SetWindowPos(_hwnd, new IntPtr(-1), 0, 0, 0, 0, NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
     }
 
     // =====================================================================
@@ -658,19 +686,23 @@ public partial class DockWindow : Window
     private void UpdateAutoHide(DateTime now, double dt)
     {
         double target = 0;
-        if (D.AutoHide)
+        bool fullscreen = FullscreenAutoHide;
+        if (D.AutoHide || fullscreen)
         {
-            bool needVisible = _mouse != null || _dragging || _menuOpen;
+            // В полноэкранном режиме Dock выезжает только от самого края, а не от наведения на спрятанный Dock.
+            bool needVisible = (_mouse != null && (!fullscreen || _hide < 0.5)) || _dragging || _menuOpen;
             if (!needVisible && NativeMethods.GetCursorPos(out var cp))
             {
                 try
                 {
                     var p = PointFromScreen(new Point(cp.X, cp.Y));
+                    // Край экрана в пикселях: если Dock стоит над панелью задач, курсор может уйти ниже окна Dock.
+                    var screen = NativeMethods.PrimaryMonitorRect();
                     needVisible = D.Position switch
                     {
-                        DockPosition.Bottom => p.Y >= ActualHeight - 3 && p.X >= 0 && p.X <= ActualWidth,
-                        DockPosition.Left => p.X <= 2 && p.Y >= 0 && p.Y <= ActualHeight,
-                        _ => p.X >= ActualWidth - 3 && p.Y >= 0 && p.Y <= ActualHeight,
+                        DockPosition.Bottom => (p.Y >= ActualHeight - 3 || cp.Y >= screen.Bottom - 2) && p.X >= 0 && p.X <= ActualWidth,
+                        DockPosition.Left => (p.X <= 2 || cp.X <= screen.Left + 1) && p.Y >= 0 && p.Y <= ActualHeight,
+                        _ => (p.X >= ActualWidth - 3 || cp.X >= screen.Right - 2) && p.Y >= 0 && p.Y <= ActualHeight,
                     };
                 }
                 catch
@@ -678,9 +710,10 @@ public partial class DockWindow : Window
                     // окно ещё не готово
                 }
             }
-            if (needVisible) _visibleUntil = now.AddSeconds(Math.Clamp(D.AutoHideDelay, 0, 30));
+            if (needVisible) _visibleUntil = now.AddSeconds(fullscreen ? Math.Clamp(D.AutoHideDelay, 0.4, 30) : Math.Clamp(D.AutoHideDelay, 0, 30));
             target = now < _visibleUntil ? 0 : 1;
         }
+        RaiseAboveFullscreen(fullscreen && target == 0);
 
         Spring.Step(ref _hide, ref _hideVelocity, target, dt, stiffness: 180, damping: 1);
         double offset = Math.Clamp(_hide, 0, 1.05) * (PlateThickness + Gap + 18);
@@ -986,24 +1019,42 @@ public partial class DockWindow : Window
             case DockItemKind.Separator: return;
         }
 
+        var windows = item.Windows.Where(NativeMethods.IsWindowVisible).ToList();
         if (Finder.Finder.HandlesDockPath(item.Path))
         {
-            Finder.Finder.OpenDockPath(item.Path);
+            // Несколько окон Проводника — тоже выбор с миниатюрами, а не переключение по очереди.
+            if (Directory.Exists(item.Path) || !TryShowPicker(item, windows)) Finder.Finder.OpenDockPath(item.Path);
             return;
         }
 
-        var windows = item.Windows.Where(NativeMethods.IsWindowVisible).ToList();
         if (windows.Count == 0)
         {
             Launch(item);
             return;
         }
 
+        // Несколько окон — показываем их миниатюры, пусть человек выберет нужное.
+        if (TryShowPicker(item, windows)) return;
+
         var fg = NativeMethods.GetForegroundWindow();
         int idx = windows.IndexOf(fg);
         if (idx < 0) ShellActions.FocusWindow(windows[0]);
         else if (windows.Count > 1) ShellActions.FocusWindow(windows[(idx + 1) % windows.Count]);
         else ShellActions.Minimize(fg);
+    }
+
+    private bool TryShowPicker(DockItem item, List<IntPtr> windows)
+    {
+        if (windows.Count < 2 || !D.WindowPicker || Items.ItemContainerGenerator.ContainerFromItem(item) is not FrameworkElement anchor) return false;
+        if (WindowPicker.IsOpen) { WindowPicker.CloseCurrent(); return true; }
+        _menuOpen = true;
+        item.Pressed = true;
+        WindowPicker.Open(windows, item.Icon, anchor, D.Position, () =>
+        {
+            _menuOpen = false;
+            item.Pressed = false;
+        });
+        return true;
     }
 
     /// <summary>Корзина из Dock: в нашем Проводнике (если он заменяет системный), иначе — как раньше.</summary>
@@ -1191,7 +1242,9 @@ public partial class DockWindow : Window
                         RecycleBin.Empty();
                         item.Icon = LoadIcon(item);
                         Finder.Finder.RefreshTrash();
-                    });
+                    })
+                    .Separator()
+                    .Item(L.T("Убрать Корзину из Dock"), () => { D.ShowTrash = false; SettingsStore.NotifyChanged(); });
                 break;
 
             default:
@@ -1213,7 +1266,7 @@ public partial class DockWindow : Window
 
                 menu.Item(windows.Count > 0 ? L.T("Новое окно") : L.T("Открыть"), () => Launch(item));
                 if (Finder.Finder.HandlesDockPath(item.Path))
-                    menu.Item(L.T("Проводник Windows"), () => ShellActions.Open(Directory.Exists(item.Path) ? item.Path : "explorer.exe"));
+                    menu.Item(L.T("Проводник Windows"), () => Finder.ExplorerRedirect.OpenSystem(Directory.Exists(item.Path) ? item.Path : "explorer.exe"));
                 menu.Item(item.IsPinned ? L.T("Убрать из Dock") : L.T("Оставить в Dock"), () => { if (item.IsPinned) Unpin(item); else Pin(item); });
 
                 string file = item.Path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)

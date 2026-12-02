@@ -95,8 +95,12 @@ public partial class FinderWindow : Window
         {
             Root.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
             FrameBorder.CornerRadius = new CornerRadius(WindowState == WindowState.Maximized ? 0 : 8);
+            // WPF при смене состояния может вернуть системные кнопки — они просвечивали под поиском.
+            var h = new WindowInteropHelper(this).Handle;
+            if (h != IntPtr.Zero) Glass.HideSystemCaptionButtons(h);
         };
         Loaded += (_, _) => ContentHost.Focus();
+        InitPathBar();
 
         _ready = true;
         _view = X.View;
@@ -564,6 +568,40 @@ public partial class FinderWindow : Window
         Watch(folder);
     }
 
+    /// <summary>Строка пути внизу: клик по пустому месту — ввести путь вручную, правый клик — скопировать.</summary>
+    private void InitPathBar()
+    {
+        if (PathBar.Parent is not ScrollViewer host) return;
+        host.Background = Brushes.Transparent;
+        host.Cursor = Cursors.IBeam;
+        host.ToolTip = L.T("Нажмите, чтобы ввести путь. Правый клик — скопировать путь");
+        host.MouseLeftButtonUp += (_, e) =>
+        {
+            if (FindSegment(e.OriginalSource) != null) return;
+            ShowGoTo();
+            e.Handled = true;
+        };
+        host.MouseRightButtonUp += (_, e) =>
+        {
+            string path = FindSegment(e.OriginalSource)?.Tag as string ?? CurrentFolder;
+            var selected = Pane.Where(x => x.IsSelected).Select(x => x.Path).ToList();
+            var m = new MacMenu()
+                .Item(L.T("Скопировать путь"), () => Clipboard.SetText(path));
+            if (selected.Count > 0)
+                m.Item(selected.Count == 1 ? L.T("Скопировать путь к файлу") : L.T("Скопировать пути к файлам"), () => Clipboard.SetText(string.Join(Environment.NewLine, selected)));
+            m.Item(L.T("Ввести путь…"), ShowGoTo, "Ctrl+L");
+            m.ShowAtCursor(host);
+            e.Handled = true;
+        };
+    }
+
+    private static FrameworkElement? FindSegment(object? source)
+    {
+        for (var d = source as DependencyObject; d != null; d = VisualTreeHelper.GetParent(d))
+            if (d is StackPanel { Tag: string } sp) return sp;
+        return null;
+    }
+
     private void BuildPathBar(string folder)
     {
         PathBar.Children.Clear();
@@ -860,7 +898,7 @@ public partial class FinderWindow : Window
             .Item(L.T("Открыть в новом окне"), () => Finder.Open(path));
         if (!Places.IsVirtual(path))
         {
-            menu.Item(L.T("Показать в Проводнике Windows"), () => ShellActions.Open("explorer.exe", $"\"{path}\""))
+            menu.Item(L.T("Показать в Проводнике Windows"), () => ExplorerRedirect.OpenSystem("explorer.exe", $"\"{path}\""))
                 .Item(L.T("Открыть в Терминале"), () => OpenTerminal(path));
             if (favorite) menu.Separator().Item(L.T("Убрать из бокового меню"), () => RemoveFavorite(path));
             menu.Separator().Item(L.T("Свойства"), () => FileOperations.ShowProperties(path));

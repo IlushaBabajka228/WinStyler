@@ -7,6 +7,9 @@ namespace WinStyler.Core.Platform;
 /// <summary>Программа из списка «Все приложения» Windows (shell:AppsFolder) — и обычная, и из Microsoft Store.</summary>
 public sealed record AppEntry(string Name, string Id)
 {
+    /// <summary>Другое имя для поиска: имя файла программы ("cmd" у «Командной строки», "wt" у Терминала).</summary>
+    public string? Alias { get; init; }
+
     /// <summary>Путь, по которому Shell отдаёт иконку и запускает программу.</summary>
     public string ShellPath => IsFile ? Id : @"shell:AppsFolder\" + Id;
 
@@ -31,6 +34,7 @@ public static class AppCatalog
     /// <summary>Обновить список, если он устарел (или ещё не загружен).</summary>
     public static Task RefreshAsync(bool force = false)
     {
+        ExeIndex.RefreshAsync();
         if (_loading is { IsCompleted: false }) return _loading;
         if (!force && _apps.Count > 0 && DateTime.Now - _loadedAt < TimeSpan.FromMinutes(5)) return Task.CompletedTask;
 
@@ -79,7 +83,7 @@ public static class AppCatalog
             if (lid.StartsWith("http") || lid.EndsWith(".url") || lid.EndsWith(".chm") || lid.EndsWith(".txt")
                 || lid.EndsWith(".pdf") || lid.EndsWith(".htm") || lid.EndsWith(".html") || lid.EndsWith(".ini")) continue;
             if (!seen.Add(name + "|" + id)) continue;
-            list.Add(new AppEntry(name, id));
+            list.Add(new AppEntry(name, id) { Alias = AliasFor(id) });
         }
 
         // Программы без ярлыка в меню «Пуск» (portable, Telegram и т.п.) — с рабочего стола и из Dock.
@@ -92,7 +96,7 @@ public static class AppCatalog
             if (target == null || !target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(target) || !targets.Add(target)) return;
             if (Junk.Any(name.ToLowerInvariant().Contains)) return;
             names.Add(name);
-            list.Add(new AppEntry(name, path));
+            list.Add(new AppEntry(name, path) { Alias = Path.GetFileNameWithoutExtension(target) });
         }
         foreach (var dir in new[] { Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory) })
         {
@@ -110,6 +114,24 @@ public static class AppCatalog
 
         list.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
         return list;
+    }
+
+    // Программы из Microsoft Store: короткие имена, по которым их ищут.
+    private static readonly (string Prefix, string Alias)[] StoreAliases =
+    {
+        ("Microsoft.WindowsTerminal", "wt terminal"), ("Microsoft.WindowsCalculator", "calc"), ("Microsoft.WindowsNotepad", "notepad"),
+        ("Microsoft.Paint", "mspaint paint"), ("windows.immersivecontrolpanel", "settings ms-settings"), ("Microsoft.ScreenSketch", "snip snippingtool"),
+        ("Microsoft.WindowsStore", "store"), ("Microsoft.Windows.Photos", "photos"), ("Microsoft.ZuneMusic", "media player"),
+        ("Microsoft.WindowsCamera", "camera"), ("Microsoft.Windows.Explorer", "explorer"), ("Microsoft.OutlookForWindows", "outlook"),
+    };
+
+    private static string? AliasFor(string id)
+    {
+        if (id.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || id.EndsWith(".msc", StringComparison.OrdinalIgnoreCase))
+            return Path.GetFileNameWithoutExtension(id);
+        foreach (var (prefix, alias) in StoreAliases)
+            if (id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return alias;
+        return null;
     }
 
     public static AppEntry? Find(string id) => _apps.FirstOrDefault(a => a.Id.Equals(id, StringComparison.OrdinalIgnoreCase));

@@ -32,6 +32,9 @@ public partial class App : Application
         bool wantSettings = e.Args.Contains("--settings");
         // --exit — закрыть работающую копию (так делает установщик перед обновлением и удалением).
         bool wantExit = e.Args.Contains("--exit");
+        // --start / --spotlight — открыть «Пуск» или поиск (можно повесить на ярлык или кнопку мыши).
+        bool wantStart = e.Args.Contains("--start");
+        bool wantSpotlight = e.Args.Contains("--spotlight");
         // --finder [папка] — открыть Проводник WinStyler.
         int fi = Array.IndexOf(e.Args, "--finder");
         string? finderRequest = fi < 0 ? null : fi + 1 < e.Args.Length ? e.Args[fi + 1] : "";
@@ -42,7 +45,8 @@ public partial class App : Application
             // Уже запущено — передаём просьбу работающей копии: открыть Проводник или настройки.
             try
             {
-                System.IO.File.WriteAllText(RequestFile, wantExit ? "exit" : finderRequest != null ? "finder|" + finderRequest : "settings");
+                System.IO.File.WriteAllText(RequestFile, wantExit ? "exit" : wantStart ? "start" : wantSpotlight ? "spotlight"
+                    : finderRequest != null ? "finder|" + finderRequest : "settings");
                 using var ev = EventWaitHandle.OpenExisting(OpenSettingsEvent);
                 ev.Set();
             }
@@ -107,7 +111,9 @@ public partial class App : Application
             Shell.Exit();
             return;
         }
-        if (request.StartsWith("finder|"))
+        if (request == "start") Modules.Launcher.Launcher.ToggleStart();
+        else if (request == "spotlight") Modules.Launcher.Launcher.ToggleSpotlight();
+        else if (request.StartsWith("finder|"))
         {
             string path = request["finder|".Length..];
             Modules.Finder.Finder.Open(path.Length > 0 ? path : null);

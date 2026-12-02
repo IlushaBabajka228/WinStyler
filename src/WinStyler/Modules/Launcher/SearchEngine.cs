@@ -29,6 +29,9 @@ public sealed class SearchResult
 
     public required Action Open { get; init; }
 
+    /// <summary>Открыть от имени администратора (Ctrl+Shift+Enter), если так можно.</summary>
+    public Action? OpenAdmin { get; init; }
+
     /// <summary>Показать в папке (Ctrl+Enter).</summary>
     public string? RevealPath { get; init; }
 
@@ -97,11 +100,31 @@ public static class SearchEngine
 
         foreach (var app in AppCatalog.Apps)
         {
-            double s = Best(app.Name);
+            double s = Best(app.Name, app.Alias?.Split(' '));
+            // Набрали точное имя файла программы ("cmd", "regedit") — это она и есть.
+            if (app.Alias != null && app.Alias.Split(' ').Any(a => a.Equals(q, StringComparison.OrdinalIgnoreCase))) s = Math.Max(s, 98);
             if (s <= 0) continue;
             S.Launches.TryGetValue(app.Id, out int n);
             list.Add(AppResult(app, s + Math.Min(20, n * 2)));
         }
+
+        // Программы с диска, которых нет в «Пуске»: portable, игры, утилиты из System32.
+        // Только уверенные совпадения (с начала слова) и ниже программ из «Пуска» — иначе System32 засыпает список.
+        var targets = AppTargets();
+        var appNames = AppNames();
+        foreach (var exe in ExeIndex.Items)
+        {
+            if (targets.Contains(exe.Path) || appNames.Contains(exe.Name)) continue;
+            bool exact = exe.FileName.Equals(q, StringComparison.OrdinalIgnoreCase);
+            double s = Math.Max(Match.Score(exe.Name, q), Match.Score(exe.FileName, q));
+            if (alt != null) s = Math.Max(s, Math.Max(Match.Score(exe.Name, alt), Match.Score(exe.FileName, alt)) * 0.9);
+            if (!exact && s < 72) continue;
+            S.Launches.TryGetValue(exe.Path, out int n);
+            list.Add(ExeResult(exe, (exact ? 96 : s * 0.8) + Math.Min(20, n * 2)));
+        }
+
+        // Команда с параметрами, как в окне «Выполнить»: "cmd /k ipconfig", "ping ya.ru -t", "> notepad".
+        if (CommandResult(q) is { } cmd) list.Add(cmd);
 
         foreach (var c in Catalog.Items)
         {
@@ -137,7 +160,102 @@ public static class SearchEngine
         App = app,
         RevealPath = AppCatalog.FilePath(app),
         Open = () => Launcher.Launch(app),
+        OpenAdmin = () => Launcher.Launch(app, admin: true),
     };
+
+    public static SearchResult ExeResult(ExeEntry exe, double score = 0) => new()
+    {
+        Title = exe.Name,
+        Subtitle = exe.Path,
+        Kind = ResultKind.App,
+        IconPath = exe.Path,
+        Score = score,
+        RevealPath = exe.Path,
+        CopyText = exe.Path,
+        App = new AppEntry(exe.Name, exe.Path) { Alias = exe.FileName },
+        Open = () => Launcher.Launch(new AppEntry(exe.Name, exe.Path) { Alias = exe.FileName }),
+        OpenAdmin = () => Launcher.Launch(new AppEntry(exe.Name, exe.Path) { Alias = exe.FileName }, admin: true),
+    };
+
+    private static IReadOnlyList<AppEntry>? _targetsOf;
+    private static HashSet<string> _targets = new(StringComparer.OrdinalIgnoreCase);
+
+    private static IReadOnlyList<AppEntry>? _namesOf;
+    private static HashSet<string> _names = new(StringComparer.OrdinalIgnoreCase);
+
+    private static HashSet<string> AppNames()
+    {
+        var apps = AppCatalog.Apps;
+        if (ReferenceEquals(apps, _namesOf)) return _names;
+        _names = new HashSet<string>(apps.Select(a => a.Name), StringComparer.OrdinalIgnoreCase);
+        _namesOf = apps;
+        return _names;
+    }
+
+    /// <summary>Файлы программ, которые уже есть в списке «Пуска», — чтобы не показывать их дважды.</summary>
+    private static HashSet<string> AppTargets()
+    {
+        var apps = AppCatalog.Apps;
+        if (ReferenceEquals(apps, _targetsOf)) return _targets;
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var a in apps)
+            if (AppCatalog.FilePath(a) is { } f) set.Add(f);
+        _targets = set;
+        _targetsOf = apps;
+        return set;
+    }
+
+    /// <summary>Запуск команды: первое слово — программа из PATH/реестра или путь к exe, остальное — параметры.</summary>
+    private static SearchResult? CommandResult(string q)
+    {
+        bool forced = q.StartsWith('>');
+        string text = forced ? q[1..].Trim() : q;
+        if (text.Length == 0) return null;
+        string file, args;
+        if (text.StartsWith('"'))
+        {
+            int close = text.IndexOf('"', 1);
+            if (close < 0) return null;
+            file = text[1..close];
+            args = text[(close + 1)..].Trim();
+        }
+        else
+        {
+            int space = text.IndexOf(' ');
+            file = space < 0 ? text : text[..space];
+            args = space < 0 ? "" : text[(space + 1)..].Trim();
+        }
+        string? path = ExeIndex.Resolve(Environment.ExpandEnvironmentVariables(file));
+        if (path == null && !forced) return null;
+        // Просто имя программы без параметров уже нашлось среди программ — не дублируем.
+        if (!forced && args.Length == 0) return null;
+        string run = path ?? file;
+        return new SearchResult
+        {
+            Title = L.F("Выполнить: {0}", text),
+            Subtitle = path ?? L.T("Команда"),
+            Kind = ResultKind.Command,
+            IconPath = path,
+            Glyph = "",
+            GlyphColor = "#30B0C7",
+            Score = forced ? 990 : 97,
+            CopyText = text,
+            Open = () => RunCommand(run, args),
+            OpenAdmin = () => RunCommand(run, args, admin: true),
+        };
+    }
+
+    public static void RunCommand(string file, string args, bool admin = false)
+    {
+        var psi = new ProcessStartInfo(file, args)
+        {
+            UseShellExecute = true,
+            WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        };
+        if (admin) psi.Verb = "runas";
+        try { Process.Start(psi); }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { /* отменили запрос администратора */ }
+    }
 
     public static SearchResult FolderResult(string name, string path, double score = 0) => new()
     {
@@ -565,6 +683,7 @@ public static class Catalog
                 () => Launcher.ConfirmPower(L.T("Выйти из системы?"), PowerActions.SignOut)),
             new(L.T("Корзина"), new[] { "trash", "recycle bin" }, "\uE74D", "#8E8E93", C, () => Finder.Finder.OpenTrash()),
             new(L.T("Очистить корзину"), new[] { "empty trash" }, "\uE74D", "#FF3B30", C, () => ShellActions.EmptyRecycleBin(IntPtr.Zero)),
+            new(L.T("Очистка диска"), new[] { "cleanup", "clean", "мусор", "очистить диск", "место", "temp", "кэш", "cache" }, "\uE81C", "#30B0C7", C, () => Cleaner.CleanerWindow.ShowSingle()),
             new(L.T("Новое окно Проводника"), new[] { "finder", "explorer", "new window" }, "\uE8B7", "#FF9F0A", C, () => Finder.Finder.Open()),
             new(L.T("Снимок экрана"), new[] { "screenshot", "скриншот", "ножницы", "snip" }, "\uE722", "#30B0C7", C, Ms("ms-screenclip:")),
             new(L.T("Эмодзи"), new[] { "emoji", "смайлики" }, "\uE76E", "#FFD60A", C, () => Actions.ActionRunner.Run(new CustomAction { Target = "winstyler:emoji" })),

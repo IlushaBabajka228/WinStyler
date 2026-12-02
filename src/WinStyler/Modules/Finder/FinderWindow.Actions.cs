@@ -452,7 +452,7 @@ public partial class FinderWindow
     }
 
     private static void ShowInWindowsExplorer(FileEntry e) =>
-        ShellActions.Open("explorer.exe", e.IsDrive ? $"\"{e.Path}\"" : $"/select,\"{e.Path}\"");
+        ExplorerRedirect.OpenSystem("explorer.exe", e.IsDrive ? $"\"{e.Path}\"" : $"/select,\"{e.Path}\"");
 
     // =====================================================================
     //  Меню
@@ -553,11 +553,11 @@ public partial class FinderWindow
         if (!Places.IsVirtual(dir))
         {
             m.Item(L.T("Открыть в Терминале"), () => OpenTerminal(dir));
-            m.Item(L.T("Открыть в Проводнике Windows"), () => ShellActions.Open("explorer.exe", $"\"{dir}\""));
+            m.Item(L.T("Открыть в Проводнике Windows"), () => ExplorerRedirect.OpenSystem("explorer.exe", $"\"{dir}\""));
             m.Item(L.T("Перейти к папке…"), ShowGoTo, "Ctrl+L");
             m.Item(L.T("Свойства папки"), () => FileOperations.ShowProperties(dir), "Ctrl+I");
         }
-        else m.Item(L.T("Открыть в Проводнике Windows"), () => ShellActions.Open("explorer.exe", "shell:MyComputerFolder"));
+        else m.Item(L.T("Открыть в Проводнике Windows"), () => ExplorerRedirect.OpenSystem("explorer.exe", "shell:MyComputerFolder"));
         m.Item(L.T("Обновить"), Refresh, "F5");
         if (dir == Places.Trash) m.Separator().Item(L.T("Очистить Корзину…"), EmptyTrash, enabled: _items.Count > 0);
 
@@ -595,12 +595,17 @@ public partial class FinderWindow
     private void StartDragOut(FileEntry entry)
     {
         if (!entry.IsSelected) SelectOnly(entry);
-        var paths = Selected.Where(e => !e.IsDrive).Select(e => e.Path).ToArray();
+        var entries = Selected.Where(e => !e.IsDrive).ToList();
+        var paths = entries.Select(e => e.Path).ToArray();
         if (paths.Length == 0) return;
         var data = new DataObject(DataFormats.FileDrop, paths);
         try
         {
-            DragDrop.DoDragDrop(ContentHost, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
+            // Полупрозрачная картинка файлов едет за курсором.
+            var first = entries.Contains(entry) ? entry : entries[0];
+            var icons = new[] { first }.Concat(entries.Where(e => e != first)).Take(3).Select(e => e.Icon).ToList();
+            DragGhost.Run(ContentHost, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link,
+                icons, first.DisplayName, entries.Count);
         }
         catch { /* ignore */ }
         SetDropTarget(null);
