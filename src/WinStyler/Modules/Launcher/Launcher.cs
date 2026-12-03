@@ -63,6 +63,8 @@ public static class Launcher
     public static void ToggleSpotlight()
     {
         if (_start is { IsShown: true }) _start.Dismiss();
+        // Сменили форму окна поиска так, что его нужно создать заново.
+        if (_spotlight is { IsVisible: false, NeedsRebuild: true }) { _spotlight.Close(); _spotlight = null; }
         _spotlight ??= new SpotlightWindow();
         if (_spotlight.IsForeground) _spotlight.Dismiss();
         else if (_spotlight.IsShown) _spotlight.Reactivate();
@@ -201,7 +203,7 @@ public static class Launcher
 
     private static readonly Dictionary<string, ImageSource?> Icons = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, List<Action<ImageSource?>>> Waiting = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly System.Collections.Concurrent.BlockingCollection<(string Key, string Path, bool Styled, int Size)> Queue = new();
+    private static readonly System.Collections.Concurrent.BlockingCollection<(string Key, string Path, bool Styled, int Size, bool Thumbnail)> Queue = new();
     private static bool _workers;
 
     /// <summary>Иконка (в стиле macOS для программ) — из кэша сразу или позже через callback.</summary>
@@ -212,7 +214,23 @@ public static class Launcher
         if (Waiting.TryGetValue(key, out var list)) { list.Add(done); return; }
         Waiting[key] = new List<Action<ImageSource?>> { done };
         EnsureWorkers();
-        Queue.Add((key, path, styled, size));
+        Queue.Add((key, path, styled, size, false));
+    }
+
+    /// <summary>
+    /// Миниатюра содержимого файла (картинка, кадр видео); null — если Windows её не строит.
+    /// В ключе — время изменения: файл перезаписали — миниатюра новая.
+    /// </summary>
+    public static void Thumbnail(string path, int size, Action<ImageSource?> done)
+    {
+        long ticks = 0;
+        try { ticks = File.GetLastWriteTimeUtc(path).Ticks; } catch { /* ignore */ }
+        string key = $"thumb:{path}|{size}|{ticks}";
+        if (Icons.TryGetValue(key, out var img)) { done(img); return; }
+        if (Waiting.TryGetValue(key, out var list)) { list.Add(done); return; }
+        Waiting[key] = new List<Action<ImageSource?>> { done };
+        EnsureWorkers();
+        Queue.Add((key, path, false, size, true));
     }
 
     public static void ClearIcons() => Icons.Clear();
@@ -231,7 +249,7 @@ public static class Launcher
                     ImageSource? img = null;
                     try
                     {
-                        var raw = IconLoader.Load(job.Path, job.Size);
+                        var raw = job.Thumbnail ? IconLoader.TryLoadThumbnail(job.Path, job.Size) : IconLoader.Load(job.Path, job.Size);
                         if (raw != null)
                             img = job.Styled ? IconStyler.Style(raw, SettingsStore.Current.Appearance.IconStyle, ThemeManager.DarkIcons) : raw;
                     }

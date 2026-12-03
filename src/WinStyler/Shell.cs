@@ -19,8 +19,29 @@ public static class Shell
     private static SettingsWindow? _settings;
     private static bool _cleaned;
 
-    /// <summary>Сколько места сверху занимает строка меню (DIP).</summary>
-    public static double TopInset => SettingsStore.Current.MenuBar is { Enabled: true, AutoHide: false } ? MenuBarWindow.BarHeight : 0;
+    /// <summary>Показать / спрятать строку меню по сочетанию клавиш.</summary>
+    public static void ToggleMenuBar() => _menuBar?.ToggleByHotkey();
+
+    /// <summary>Dock отодвинут от края: сколько места от края экрана до его внутренней стороны (иначе 0).</summary>
+    public static double DockFloatingSpace => _dock?.FloatingSpace ?? 0;
+
+    /// <summary>Сколько места у своего края занимает строка меню (DIP); у остальных краёв — 0.</summary>
+    public static Thickness MenuBarInset
+    {
+        get
+        {
+            var m = SettingsStore.Current.MenuBar;
+            if (!m.Enabled || m.AutoHide) return new Thickness(0);
+            double t = MenuBarWindow.BarThickness;
+            return m.Position switch
+            {
+                DockPosition.Bottom => new Thickness(0, 0, 0, t),
+                DockPosition.Left => new Thickness(t, 0, 0, 0),
+                DockPosition.Right => new Thickness(0, 0, t, 0),
+                _ => new Thickness(0, t, 0, 0),
+            };
+        }
+    }
 
     /// <summary>Время в формате, выбранном в настройках часов (24 или 12 часов).</summary>
     public static string FormatTime(DateTime t, bool seconds = false) =>
@@ -64,6 +85,7 @@ public static class Shell
     private static readonly System.Windows.Threading.DispatcherTimer _taskbarGuard = new() { Interval = TimeSpan.FromMilliseconds(100) };
 
     private static string[]? _applied;
+    private static Thickness _dockInset;
 
     /// <summary>
     /// Применить настройки. Ползунок шлёт изменения десятки раз в секунду, поэтому применяем только то, что реально поменялось:
@@ -74,7 +96,7 @@ public static class Shell
         var s = SettingsStore.Current;
         string[] now =
         {
-            Json(s.Appearance), Json(s.Dock), Json(s.MenuBar), Json(s.Windows), Json(s.Explorer), Json(s.Start),
+            AppearanceJson(s.Appearance), Json(s.Dock), Json(s.MenuBar), Json(s.Windows), Json(s.Explorer), Json(s.Start),
         };
         var old = _applied;
         _applied = now;
@@ -86,7 +108,11 @@ public static class Shell
         if (appearance) ThemeManager.Apply();
         if (common || Changed(1) || Changed(2)) TaskbarService.ApplySettings();
         if (common || Changed(2)) _menuBar?.ApplySettings();
-        if (common || Changed(1)) _dock?.ApplySettings();
+        // Dock встаёт рядом со строкой меню — переставляем, если она сменила край или перестала / начала занимать место.
+        var inset = MenuBarInset;
+        bool insetChanged = inset != _dockInset;
+        _dockInset = inset;
+        if (common || Changed(1) || insetChanged) _dock?.ApplySettings();
         if (Changed(2) || Changed(5)) Modules.Actions.HotkeyService.Apply();
         if (Changed(4) || Changed(5)) Modules.Launcher.Launcher.Apply();
         if (Changed(4)) Modules.Finder.ExplorerRedirect.Apply();
@@ -94,6 +120,14 @@ public static class Shell
     }
 
     private static string Json(object o) => System.Text.Json.JsonSerializer.Serialize(o);
+
+    /// <summary>Оформление без вида кнопок окон: их окна меняют сами, перерисовывать тему, Dock и строку меню незачем.</summary>
+    private static string AppearanceJson(AppearanceSettings a)
+    {
+        var node = System.Text.Json.JsonSerializer.SerializeToNode(a)!.AsObject();
+        node.Remove(nameof(AppearanceSettings.WindowButtons));
+        return node.ToJsonString();
+    }
 
     public static void OpenSettings(string? page = null)
     {

@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shell;
+using WinStyler.Core.Controls;
 using WinStyler.Core.Localization;
 using WinStyler.Core.Platform;
 using WinStyler.Core.Theming;
@@ -84,7 +85,8 @@ public sealed class CleanerWindow : Window
 
         _cats = BuildCategories();
 
-        var root = new StackPanel { Margin = new Thickness(24, 18, 24, 22) };
+        // Сверху — свои кнопки окна (системные убраны, иначе окно закрывалось только Alt+F4)
+        var root = new StackPanel { Margin = new Thickness(24, 44, 24, 22) };
 
         // Заголовок с крупным значком
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
@@ -136,7 +138,10 @@ public sealed class CleanerWindow : Window
         bottom.Children.Add(_status);
         root.Children.Add(bottom);
 
-        Content = root;
+        var frame = new Grid();
+        frame.Children.Add(root);
+        frame.Children.Add(new CaptionButtons { MacMargin = new Thickness(18, 18, 0, 0) });
+        Content = frame;
         UpdateDisk();
         Loaded += async (_, _) => await MeasureAsync();
     }

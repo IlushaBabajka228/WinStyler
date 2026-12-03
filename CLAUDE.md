@@ -44,6 +44,17 @@ Dock и строка меню в стиле macOS для Windows. WPF, .NET 8 (`
 - Dock: выбор окна с миниатюрами DWM (`Docking/WindowPicker.cs`), выезжает в полноэкранных программах, Корзину можно убрать.
 - Строка меню: автоскрытие, 12-часовой формат (`Shell.FormatTime`). Core: `AutoScroll` (нажатие колеса), `DragGhost` (картинка при перетаскивании), `MacDialog.Prompt`.
 
+## v0.9.0 (правки по чешскому отзыву, 2026-12-03)
+- Кнопки окон — общий `Core/Controls/CaptionButtons`: кладётся поверх всего окна (корневая сетка, на все колонки), сам встаёт слева (кружки macOS, `MacMargin`) или справа (`WinCaptionButton`, 46×32) по `Appearance.WindowButtons` = mac/windows, переключается на лету; окно освобождает место справа по `ReservedRight` / `StyleChanged`. Новые окна со своим заголовком — только через него.
+- Поиск: углы/рамка/прозрачность (`Start.Spotlight*`). Скругление > 8 px Windows не умеет: такое окно layered (`LauncherWindow.UseLayered`) + стекло отдельным `GlassBackdropWindow` под ним. **Размытие DWM (accent и лист DwmExtendFrame) игнорирует SetWindowRgn и прозрачность пикселей — заливает прямоугольник.**
+- Dock: край `Top`, `Dock.AlongEdge` (0…1, через `Docking/EdgeSlot`), `Dock.FromEdge` (0…1; дальше 48 DIP — «парит»: без резервации края, прячется растворением).
+- Строка меню: `MenuBar.RevealMode` (hover/hotkey/both) + `RevealHotkey` (по умолчанию Ctrl+Alt+B — Ctrl+Alt+M занят), кнопки ⏮⏯⏭ и обложка трека (GSMTC). Поле сочетания — `SettingsUi/HotkeyBox`.
+- Иконки: `IconLoader.IsFramedSmallIcon` (значок без большого размера → берём 48 px), `IconStyler.OpticalScale` (выравнивание по «весу»), картинки в «Пуске»/поиске — миниатюрой (`LauncherUi.PictureTile`).
+- Автоскрытие строки меню: анимация по `CompositionTarget.Rendering`, таймер (Render, 16 мс) только проверяет курсор; время — Stopwatch. Проверять скриптом, который двигает курсор `SetCursorPos` и пишет `GetWindowRect` (строка не должна «дышать» 0↔−3).
+- Строка меню у любого края: `MenuBar.Position` (DockPosition, по умолчанию Top). Всё положение — через `Place(hidden)` от `BaseRect()` (экран; без видимой панели задач Windows, если строка не прячется), автоскрытие — сдвиг за свой край. Слева/справа (`SideWidth` 46) — столбик: `ApplyOrientation`, стиль `MenuBarItemV`, `Orient(button)` переводит отступы; длинные надписи поворачивает `MenuBar/SidewaysBox` (LayoutTransform при бесконечной высоте ужимает текст до «Win…»). Панели — `FlyoutWindow.ShowFrom(left/top/right/bottom, slide)`, меню — `MacMenu.ShowFromBar(anchor, edge)`. Dock отступает от строки через `Shell.MenuBarInset`.
+- Тест полноэкранного режима: окно из фонового PowerShell не становится активным — по нему надо кликнуть, иначе `IsForegroundFullscreen` его не видит.
+- `--settings [страница]` (appearance, dock, menubar, start…), `--cleaner`. Пункты `MacMenu` видны UI Automation (Invoke) — так их и нажимать в тестах.
+
 ## Языки (v0.6.0)
 Весь текст интерфейса пишется по-русски и оборачивается в `L.T("…")` (с подстановками — `L.F("… {0}", x)`), в XAML — `{loc:T '…'}`
 (`xmlns:loc="clr-namespace:WinStyler.Core.Localization;assembly=WinStyler.Core"`). Русская фраза — ключ; английский перевод — `src/WinStyler.Core/Localization/en.json` (встроенный ресурс).

@@ -11,10 +11,85 @@ public static class IconLoader
     private static readonly Guid IID_IShellItemImageFactory = new("bcc18b79-ba16-442f-80c4-8a59c30c463b");
     private static readonly Dictionary<string, BitmapSource?> SmallCache = new(StringComparer.OrdinalIgnoreCase);
 
-    public static BitmapSource? Load(string path, int size = 256) => Load(path, size, SIIGBF.IconOnly | SIIGBF.BiggerSizeOk);
+    public static BitmapSource? Load(string path, int size = 256)
+    {
+        var icon = Load(path, size, SIIGBF.IconOnly | SIIGBF.BiggerSizeOk);
+        // У старых программ и игр значок бывает только до 48 px. Крупнее Windows его не растягивает,
+        // а рисует крошкой посреди пустого поля в полупрозрачной рамке — в Dock он выходил крошечным.
+        // Тогда берём «родной» значок: его плавно увеличит тот, кто рисует.
+        if (icon != null && size > 48 && IsFramedSmallIcon(icon)
+            && Load(path, 48, SIIGBF.IconOnly | SIIGBF.BiggerSizeOk) is { } native && !IsFramedSmallIcon(native))
+            return native;
+        return icon;
+    }
+
+    /// <summary>
+    /// Маленький значок посреди большого пустого поля в тонкой рамке (так Windows показывает значок,
+    /// у которого нет нужного размера).
+    /// </summary>
+    public static bool IsFramedSmallIcon(BitmapSource bmp)
+    {
+        int w = bmp.PixelWidth, h = bmp.PixelHeight;
+        if (w < 64 || h < 64 || bmp.Format != PixelFormats.Pbgra32) return false;
+        var px = new byte[w * h * 4];
+        bmp.CopyPixels(px, w * 4, 0);
+        int A(int x, int y) => px[(y * w + x) * 4 + 3];
+
+        // Рамка: полупрозрачная линия у самого края по всем четырём сторонам.
+        int ring = Math.Max(3, w / 64);
+        bool Side(Func<int, int, int> alphaAt, int len)
+        {
+            int hits = 0, n = 0;
+            for (int t = len / 5; t < len * 4 / 5; t++)
+            {
+                n++;
+                int best = 0;
+                for (int d = 0; d < ring; d++) best = Math.Max(best, alphaAt(t, d));
+                if (best > 0 && best < 160) hits++;
+            }
+            return hits >= n * 0.9;
+        }
+        if (!Side((t, d) => A(t, d), w) || !Side((t, d) => A(t, h - 1 - d), w)
+            || !Side((t, d) => A(d, t), h) || !Side((t, d) => A(w - 1 - d, t), h)) return false;
+
+        // Внутри рамки — рисунок не больше половины поля.
+        int m = ring + 2, minX = w, minY = h, maxX = -1, maxY = -1;
+        for (int y = m; y < h - m; y++)
+        for (int x = m; x < w - m; x++)
+        {
+            if (A(x, y) <= 40) continue;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+        return maxX >= 0 && maxX - minX < w / 2 && maxY - minY < h / 2;
+    }
 
     /// <summary>Миниатюра содержимого (картинка, кадр видео, страница PDF), а если её нет — иконка.</summary>
     public static BitmapSource? LoadThumbnail(string path, int size) => Load(path, size, SIIGBF.BiggerSizeOk);
+
+    /// <summary>Только миниатюра содержимого; null, если Windows её не умеет строить.</summary>
+    public static BitmapSource? TryLoadThumbnail(string path, int size) => Load(path, size, SIIGBF.ThumbnailOnly | SIIGBF.BiggerSizeOk);
+
+    /// <summary>
+    /// Типы файлов, у которых вместо значка лучше показывать миниатюру содержимого.
+    /// Значок картинки часто — «лист бумаги» с логотипом программы-просмотрщика (например, «Фотографий»),
+    /// а миниатюра сразу показывает, что в файле.
+    /// </summary>
+    public static readonly IReadOnlySet<string> ThumbnailExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ".jpg", ".jpeg", ".jfif", ".png", ".gif", ".bmp", ".tif", ".tiff", ".webp", ".heic", ".heif", ".avif", ".ico",
+        ".mp4", ".mov", ".mkv", ".avi", ".wmv", ".webm", ".m4v", ".pdf", ".psd", ".svg",
+    };
+
+    /// <summary>Картинки — их миниатюра узнаваема даже размером со значок.</summary>
+    public static readonly IReadOnlySet<string> PictureExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ".jpg", ".jpeg", ".jfif", ".png", ".gif", ".bmp", ".tif", ".tiff", ".webp", ".heic", ".heif", ".avif",
+    };
+
+    public static bool IsPicture(string path) => PictureExtensions.Contains(System.IO.Path.GetExtension(path));
 
     private static BitmapSource? Load(string path, int size, SIIGBF flags)
     {

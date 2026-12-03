@@ -98,7 +98,8 @@ public partial class DockWindow : Window
         Closed += (_, _) =>
         {
             Cleanup();
-            _glass.Close();
+            // Стекло — окно-«подчинённый» Dock: при выходе Windows закрывает его вместе с Dock, второй Close — исключение.
+            try { _glass.Close(); } catch (InvalidOperationException) { /* уже закрывается */ }
         };
     }
 
@@ -134,7 +135,7 @@ public partial class DockWindow : Window
     //  Настройки и раскладка
     // =====================================================================
 
-    private static bool Vertical => D.Position != DockPosition.Bottom;
+    private static bool Vertical => D.Position is DockPosition.Left or DockPosition.Right;
     private static double BaseSize => D.IconSize;
     private static double MaxSize => BaseSize * (1 + D.Magnification * 1.2);
     private static double PlateThickness => BaseSize + PlatePadding * 2;
@@ -183,6 +184,7 @@ public partial class DockWindow : Window
         switch (pos)
         {
             case DockPosition.Bottom: container.Setters.Add(new Setter(VerticalAlignmentProperty, VerticalAlignment.Bottom)); break;
+            case DockPosition.Top: container.Setters.Add(new Setter(VerticalAlignmentProperty, VerticalAlignment.Top)); break;
             case DockPosition.Left: container.Setters.Add(new Setter(HorizontalAlignmentProperty, HorizontalAlignment.Left)); break;
             case DockPosition.Right: container.Setters.Add(new Setter(HorizontalAlignmentProperty, HorizontalAlignment.Right)); break;
         }
@@ -202,6 +204,14 @@ public partial class DockWindow : Window
                 Resources["SepW"] = 1.0;
                 Resources["SepH"] = sepLen;
                 Resources["SepMargin"] = new Thickness(5, 0, 5, sepOffset);
+                break;
+            case DockPosition.Top:
+                Resources["IndicatorH"] = HorizontalAlignment.Center;
+                Resources["IndicatorV"] = VerticalAlignment.Top;
+                Resources["IndicatorMargin"] = new Thickness(0, -6.5, 0, 0);
+                Resources["SepW"] = 1.0;
+                Resources["SepH"] = sepLen;
+                Resources["SepMargin"] = new Thickness(5, sepOffset, 5, 0);
                 break;
             case DockPosition.Left:
                 Resources["IndicatorH"] = HorizontalAlignment.Left;
@@ -241,6 +251,17 @@ public partial class DockWindow : Window
                 Items.VerticalAlignment = VerticalAlignment.Bottom;
                 Items.Margin = new Thickness(PlatePadding, 0, PlatePadding, PlatePadding);
                 break;
+            case DockPosition.Top:
+                DockArea.HorizontalAlignment = HorizontalAlignment.Center;
+                DockArea.VerticalAlignment = VerticalAlignment.Top;
+                DockArea.Margin = new Thickness(0, Gap, 0, 0);
+                Plate.HorizontalAlignment = HorizontalAlignment.Stretch;
+                Plate.VerticalAlignment = VerticalAlignment.Top;
+                Plate.Height = PlateThickness;
+                Items.HorizontalAlignment = HorizontalAlignment.Center;
+                Items.VerticalAlignment = VerticalAlignment.Top;
+                Items.Margin = new Thickness(PlatePadding, PlatePadding, PlatePadding, 0);
+                break;
             case DockPosition.Left:
                 DockArea.HorizontalAlignment = HorizontalAlignment.Left;
                 DockArea.VerticalAlignment = VerticalAlignment.Center;
@@ -264,6 +285,8 @@ public partial class DockWindow : Window
                 Items.Margin = new Thickness(0, PlatePadding, PlatePadding, PlatePadding);
                 break;
         }
+        DockSlot.Vertical = Vertical;
+        DockSlot.Along = D.AlongEdge;
     }
 
     private bool _blur = true;
@@ -303,34 +326,57 @@ public partial class DockWindow : Window
 
     private void PositionWindow()
     {
-        double top = Shell.TopInset;
+        // Своя панель задач: весь экран, кроме места под строку меню (у какого бы края она ни стояла).
+        var inset = Shell.MenuBarInset;
         Rect area = W.ReplaceTaskbar
-            ? new Rect(0, top, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight - top)
+            ? new Rect(inset.Left, inset.Top,
+                SystemParameters.PrimaryScreenWidth - inset.Left - inset.Right,
+                SystemParameters.PrimaryScreenHeight - inset.Top - inset.Bottom)
             : SystemParameters.WorkArea;
         double thickness = MaxSize + PlatePadding * 2 + Gap;
+        double across = thickness + (Vertical ? SideLabelZone : BottomLabelZone);
+        // Отступ от края: 1 — Dock у противоположного края экрана.
+        _edgeDistance = Math.Round(Math.Clamp(D.FromEdge, 0, 1) * Math.Max(0, (Vertical ? area.Width : area.Height) - across));
 
         switch (D.Position)
         {
             case DockPosition.Bottom:
                 Width = area.Width;
-                Height = thickness + BottomLabelZone;
+                Height = across;
                 Left = area.Left;
-                Top = area.Bottom - Height;
+                Top = area.Bottom - Height - _edgeDistance;
+                break;
+            case DockPosition.Top:
+                Width = area.Width;
+                Height = across;
+                Left = area.Left;
+                Top = area.Top + _edgeDistance;
                 break;
             case DockPosition.Left:
-                Width = thickness + SideLabelZone;
+                Width = across;
                 Height = area.Height;
-                Left = area.Left;
+                Left = area.Left + _edgeDistance;
                 Top = area.Top;
                 break;
             case DockPosition.Right:
-                Width = thickness + SideLabelZone;
+                Width = across;
                 Height = area.Height;
-                Left = area.Right - Width;
+                Left = area.Right - Width - _edgeDistance;
                 Top = area.Top;
                 break;
         }
     }
+
+    /// <summary>На сколько DIP Dock отодвинут от края экрана.</summary>
+    private double _edgeDistance;
+
+    /// <summary>Dock заметно отодвинут от края — «парит» над окнами: место у края не резервируется, прячется он с растворением.</summary>
+    private bool Floating => _edgeDistance > MaxReservedDistance;
+
+    private const double MaxReservedDistance = 48;
+
+    /// <summary>Для «Пуска»: от края экрана до внутренней стороны отодвинутого Dock (0 — Dock у края).</summary>
+    public double FloatingSpace => Floating ? _edgeDistance + PlateThickness + Gap : 0;
 
     /// <summary>Резервируем место под Dock, чтобы развёрнутые окна не заезжали под него.</summary>
     private System.Windows.Threading.DispatcherTimer? _appBarTimer;
@@ -338,14 +384,15 @@ public partial class DockWindow : Window
     private void ApplyAppBar()
     {
         if (_hwnd == IntPtr.Zero) return;
-        if (W.ReplaceTaskbar && !D.AutoHide)
+        if (W.ReplaceTaskbar && !D.AutoHide && !Floating)
         {
             var dpi = VisualTreeHelper.GetDpi(this);
-            int px = (int)Math.Ceiling((PlateThickness + Gap) * (Vertical ? dpi.DpiScaleX : dpi.DpiScaleY));
+            int px = (int)Math.Ceiling((PlateThickness + Gap + _edgeDistance) * (Vertical ? dpi.DpiScaleX : dpi.DpiScaleY));
             uint edge = D.Position switch
             {
                 DockPosition.Left => AppBar.ABE_LEFT,
                 DockPosition.Right => AppBar.ABE_RIGHT,
+                DockPosition.Top => AppBar.ABE_TOP,
                 _ => AppBar.ABE_BOTTOM,
             };
             _appBar.Set(_hwnd, edge, px);
@@ -644,6 +691,7 @@ public partial class DockWindow : Window
         switch (D.Position)
         {
             case DockPosition.Bottom: item.BounceX = 0; item.BounceY = -amount; break;
+            case DockPosition.Top: item.BounceX = 0; item.BounceY = amount; break;
             case DockPosition.Left: item.BounceX = amount; item.BounceY = 0; break;
             case DockPosition.Right: item.BounceX = -amount; item.BounceY = 0; break;
         }
@@ -698,11 +746,14 @@ public partial class DockWindow : Window
                     var p = PointFromScreen(new Point(cp.X, cp.Y));
                     // Край экрана в пикселях: если Dock стоит над панелью задач, курсор может уйти ниже окна Dock.
                     var screen = NativeMethods.PrimaryMonitorRect();
+                    // Отодвинутый от края Dock выезжает только от края экрана: край его окна — посреди экрана.
+                    bool atWindowEdge = !Floating;
                     needVisible = D.Position switch
                     {
-                        DockPosition.Bottom => (p.Y >= ActualHeight - 3 || cp.Y >= screen.Bottom - 2) && p.X >= 0 && p.X <= ActualWidth,
-                        DockPosition.Left => (p.X <= 2 || cp.X <= screen.Left + 1) && p.Y >= 0 && p.Y <= ActualHeight,
-                        _ => (p.X >= ActualWidth - 3 || cp.X >= screen.Right - 2) && p.Y >= 0 && p.Y <= ActualHeight,
+                        DockPosition.Bottom => ((atWindowEdge && p.Y >= ActualHeight - 3) || cp.Y >= screen.Bottom - 2) && p.X >= 0 && p.X <= ActualWidth,
+                        DockPosition.Top => ((atWindowEdge && p.Y <= 2) || cp.Y <= screen.Top + 1) && p.X >= 0 && p.X <= ActualWidth,
+                        DockPosition.Left => ((atWindowEdge && p.X <= 2) || cp.X <= screen.Left + 1) && p.Y >= 0 && p.Y <= ActualHeight,
+                        _ => ((atWindowEdge && p.X >= ActualWidth - 3) || cp.X >= screen.Right - 2) && p.Y >= 0 && p.Y <= ActualHeight,
                     };
                 }
                 catch
@@ -717,9 +768,14 @@ public partial class DockWindow : Window
 
         Spring.Step(ref _hide, ref _hideVelocity, target, dt, stiffness: 180, damping: 1);
         double offset = Math.Clamp(_hide, 0, 1.05) * (PlateThickness + Gap + 18);
+        // Отодвинутый Dock не может уехать за край экрана — он растворяется, чуть сдвигаясь к краю.
+        double fade = Floating ? Math.Clamp(1 - _hide, 0, 1) : 1;
+        if (Math.Abs(DockArea.Opacity - fade) > 0.001) DockArea.Opacity = fade;
+        if (Floating) offset *= 0.35;
         switch (D.Position)
         {
             case DockPosition.Bottom: DockShift.X = 0; DockShift.Y = offset; break;
+            case DockPosition.Top: DockShift.X = 0; DockShift.Y = -offset; break;
             case DockPosition.Left: DockShift.X = -offset; DockShift.Y = 0; break;
             case DockPosition.Right: DockShift.X = offset; DockShift.Y = 0; break;
         }
@@ -768,6 +824,10 @@ public partial class DockWindow : Window
                 x = bounds.Left - w - 14 + hovered.BounceX + _labelShift;
                 y = bounds.Top + bounds.Height / 2 - h / 2;
                 break;
+            case DockPosition.Top:
+                x = bounds.Left + bounds.Width / 2 - w / 2;
+                y = bounds.Bottom + hovered.BounceY + 10 - _labelShift;
+                break;
             default:
                 x = bounds.Left + bounds.Width / 2 - w / 2;
                 y = bounds.Top + hovered.BounceY - h - 10 + _labelShift;
@@ -780,7 +840,8 @@ public partial class DockWindow : Window
     /// <summary>Ставим стекло ровно под подложку Dock.</summary>
     private void UpdateGlass()
     {
-        if (!_blur || Plate.ActualWidth <= 0 || !IsLoaded)
+        // Растворяющийся (отодвинутый от края) Dock: стекло — отдельное окно, его прозрачностью не растворить — убираем сразу.
+        if (!_blur || Plate.ActualWidth <= 0 || !IsLoaded || DockArea.Opacity < 0.98)
         {
             _glass.SetShown(false);
             return;
@@ -988,6 +1049,7 @@ public partial class DockWindow : Window
         return D.Position switch
         {
             DockPosition.Bottom => p.Y < DockArea.ActualHeight - Plate.ActualHeight - far,
+            DockPosition.Top => p.Y > Plate.ActualHeight + far,
             DockPosition.Left => p.X > Plate.ActualWidth + far,
             _ => p.X < DockArea.ActualWidth - Plate.ActualWidth - far,
         };
@@ -1195,6 +1257,7 @@ public partial class DockWindow : Window
         {
             case DockPosition.Left: menu.ShowBeside(anchor, toRight: true, gap: 12); break;
             case DockPosition.Right: menu.ShowBeside(anchor, toRight: false, gap: 12); break;
+            case DockPosition.Top: menu.ShowUnder(anchor, gap: 12); break;
             default: menu.ShowAbove(anchor, gap: 12); break;
         }
     }

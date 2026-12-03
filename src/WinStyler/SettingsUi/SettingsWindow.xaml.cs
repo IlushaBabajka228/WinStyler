@@ -24,6 +24,9 @@ public partial class SettingsWindow : Window
     public SettingsWindow()
     {
         InitializeComponent();
+        PlaceContent();
+        Caption.StyleChanged += _ => PlaceContent();
+        Caption.Loaded += (_, _) => PlaceContent();
         _pages = new()
         {
             new("appearance", "", "#8E8E93", L.T("Оформление"), AppearancePage),
@@ -58,10 +61,8 @@ public partial class SettingsWindow : Window
         Glass.SetBackdrop(hwnd, S.Appearance.Glass ? 3 : 1);
     }
 
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
-    private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
-    private void Maximize_Click(object sender, RoutedEventArgs e) =>
-        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    /// <summary>Кнопки окна в стиле Windows стоят справа сверху — страница начинается под ними.</summary>
+    private void PlaceContent() => PageHost.Margin = new Thickness(0, Caption.ReservedRight > 0 ? CaptionButtons.WindowsButtonHeight : 18, 0, 0);
 
     private static FrameworkElement NavItem(Page p)
     {
@@ -135,8 +136,16 @@ public partial class SettingsWindow : Window
                 .Picker(L.T("Оттенок иконок"), new[] { (L.T("Как тема"), IconTone.Auto), (L.T("Светлые"), IconTone.Light), (L.T("Тёмные"), IconTone.Dark) },
                     () => a.IconTone, v => a.IconTone = v,
                     L.T("Тёмные — как в macOS Sequoia: плитки становятся тёмными, а значки — цветными")))
+            .Section(L.T("Окна"))
+            .Card(c => c
+                .Picker(L.T("Кнопки окон"), new[] { (L.T("Как в macOS — слева"), "mac"), (L.T("Как в Windows — справа"), "windows") },
+                    () => a.WindowButtons, v => a.WindowButtons = v,
+                    L.T("Закрыть, свернуть и развернуть в Проводнике, настройках и других окнах WinStyler")))
             .Build();
     }
+
+    /// <summary>Ползунок «вдоль края» прилипает к центру — по центру Dock ставят чаще всего.</summary>
+    private static double Snap(double v) => Math.Abs(v - 0.5) < 0.03 ? 0.5 : v;
 
     private static FrameworkElement DockPage()
     {
@@ -146,8 +155,10 @@ public partial class SettingsWindow : Window
                 .Sliders(
                     (L.T("Размер"), new[] { L.T("Мелкий"), L.T("Крупный") }, () => (d.IconSize - 32) / 48.0, v => d.IconSize = Math.Round(32 + v * 48)),
                     (L.T("Увеличение"), new[] { L.T("Выкл."), L.T("Мелкое"), L.T("Крупное") }, () => d.Magnification, v => d.Magnification = v))
-                .Picker(L.T("Положение на экране"), new[] { (L.T("Слева"), DockPosition.Left), (L.T("Снизу"), DockPosition.Bottom), (L.T("Справа"), DockPosition.Right) },
+                .Picker(L.T("Положение на экране"), new[] { (L.T("Снизу"), DockPosition.Bottom), (L.T("Сверху"), DockPosition.Top), (L.T("Слева"), DockPosition.Left), (L.T("Справа"), DockPosition.Right) },
                     () => d.Position, v => d.Position = v)
+                .Slider(L.T("Место вдоль края"), new[] { L.T("Левее / выше"), L.T("Правее / ниже") }, () => d.AlongEdge, v => d.AlongEdge = Snap(v))
+                .Slider(L.T("Отступ от края"), new[] { L.T("У края"), L.T("Через весь экран") }, () => d.FromEdge, v => d.FromEdge = v)
                 .Toggle(L.T("Автоматически показывать и скрывать Dock"), () => d.AutoHide, v => d.AutoHide = v)
                 .Picker(L.T("Задержка перед скрытием"),
                     new[] { (L.T("Сразу"), 0.0), (L.T("0,5 секунды"), 0.5), (L.T("1 секунда"), 1.0), (L.T("1,5 секунды"), 1.5), (L.T("2 секунды"), 2.0), (L.T("3 секунды"), 3.0), (L.T("5 секунд"), 5.0) },
@@ -164,18 +175,37 @@ public partial class SettingsWindow : Window
             .Card(c => c
                 .Toggle(L.T("Кнопка «Пуск»"), () => d.ShowStartButton, v => d.ShowStartButton = v)
                 .Toggle(L.T("Корзина"), () => d.ShowTrash, v => d.ShowTrash = v, L.T("Выключите, чтобы убрать Корзину из Dock")))
-            .Hint(L.T("Перетаскивайте иконки, чтобы поменять порядок. Открытая программа, поставленная среди закреплённых, закрепится на этом месте. Утащите иконку вверх из Dock — она открепится. Бросьте файл или ярлык на Dock — он закрепится. Правый клик по иконке — меню."))
+            .Hint(L.T("Перетаскивайте иконки, чтобы поменять порядок. Открытая программа, поставленная среди закреплённых, закрепится на этом месте. Утащите иконку из Dock в сторону от края — она открепится. Бросьте файл или ярлык на Dock — он закрепится. Правый клик по иконке — меню."))
             .Build();
     }
 
     private static FrameworkElement MenuBarPage()
     {
         var m = S.MenuBar;
+        bool busy = Modules.Actions.HotkeyService.Failed.Contains(m.RevealHotkey);
+        var hotkey = HotkeyBox.Create(m.RevealHotkey, 150, v =>
+        {
+            if (v.Length == 0) return;   // пустое сочетание не сохраняем — строку иначе не вызвать
+            m.RevealHotkey = v;
+            Changed();
+        });
         return new SettingsPage(L.T("Строка меню"), Changed)
             .Card(c => c
-                .Toggle(L.T("Показывать строку меню вверху экрана"), () => m.Enabled, v => m.Enabled = v)
+                .Toggle(L.T("Показывать строку меню"), () => m.Enabled, v => m.Enabled = v)
+                .Picker(L.T("Положение на экране"), new[] { (L.T("Сверху"), DockPosition.Top), (L.T("Снизу"), DockPosition.Bottom), (L.T("Слева"), DockPosition.Left), (L.T("Справа"), DockPosition.Right) },
+                    () => m.Position, v => m.Position = v,
+                    L.T("Слева и справа значки встают столбиком, длинные надписи — вдоль строки"))
                 .Toggle(L.T("Автоматически скрывать строку меню"), () => m.AutoHide, v => m.AutoHide = v,
-                    L.T("Строка меню прячется и выезжает, когда курсор касается верхнего края экрана"))
+                    L.T("Строка меню прячется и выезжает, когда она нужна"))
+                .Picker(L.T("Спрятанная строка выезжает"), new[]
+                    {
+                        (L.T("У края экрана"), "hover"),
+                        (L.T("По сочетанию клавиш"), "hotkey"),
+                        (L.T("И так, и так"), "both"),
+                    }, () => m.RevealMode, v => m.RevealMode = v,
+                    L.T("У края — когда курсор касается края экрана, где стоит строка. По сочетанию — строка остаётся, пока его не нажмут снова"))
+                .Row(L.T("Сочетание клавиш"), hotkey,
+                    busy ? L.T("Это сочетание уже занято другой программой — выберите другое") : L.T("Нажмите на поле и затем нужные клавиши"))
                 .Toggle(L.T("Название активной программы"), () => m.ShowAppName, v => m.ShowAppName = v))
             .Section(L.T("Часы"))
             .Card(c => c
@@ -195,7 +225,9 @@ public partial class SettingsWindow : Window
                 .Toggle(L.T("Аккумулятор"), () => m.ShowBattery, v => m.ShowBattery = v, L.T("Только на ноутбуках")))
             .Section(L.T("Виджеты"))
             .Card(c => c
-                .Toggle(L.T("Сейчас играет"), () => m.WidgetNowPlaying, v => m.WidgetNowPlaying = v, L.T("Трек из Spotify, браузера, плеера — клик открывает управление"))
+                .Toggle(L.T("Сейчас играет"), () => m.WidgetNowPlaying, v => m.WidgetNowPlaying = v, L.T("Трек из Spotify, браузера, плеера"))
+                .Toggle(L.T("Кнопки управления музыкой"), () => m.NowPlayingButtons, v => m.NowPlayingButtons = v, L.T("Назад, пауза и вперёд — прямо в строке меню"))
+                .Toggle(L.T("Обложка трека"), () => m.NowPlayingCover, v => m.NowPlayingCover = v)
                 .Toggle(L.T("Загрузка процессора"), () => m.WidgetCpu, v => m.WidgetCpu = v)
                 .Toggle(L.T("Занятая память"), () => m.WidgetRam, v => m.WidgetRam = v)
                 .Toggle(L.T("Скорость сети"), () => m.WidgetNetSpeed, v => m.WidgetNetSpeed = v)
@@ -278,6 +310,25 @@ public partial class SettingsWindow : Window
                 .Picker(L.T("Поиск в интернете"), engines, () => st.WebEngine, v => st.WebEngine = v))
             .Hint(L.T("В поиске: ↑ ↓ — выбрать, Enter — открыть, Ctrl+Enter — показать в папке, Ctrl+C — скопировать. ") +
                   L.T("Можно считать: 2+2*3, 15% от суммы — 1500*15%. Если забыли сменить раскладку — найдётся и так."))
+            .Section(L.T("Вид поиска"))
+            .Card(c => c
+                .Picker(L.T("Углы"), new[]
+                    {
+                        (L.T("Прямые"), "none"),
+                        (L.T("Чуть скруглённые"), "small"),
+                        (L.T("Как у окон Windows"), "normal"),
+                        (L.T("Сильно скруглённые"), "large"),
+                        (L.T("Капсула"), "pill"),
+                    }, () => st.SpotlightCorners, v => st.SpotlightCorners = v,
+                    L.T("Сильное скругление и капсула рисуются без тени Windows"))
+                .Picker(L.T("Рамка"), new[]
+                    {
+                        (L.T("Тонкая"), "system"),
+                        (L.T("Цветная"), "accent"),
+                        (L.T("Без рамки"), "none"),
+                    }, () => st.SpotlightBorder, v => st.SpotlightBorder = v)
+                .Slider(L.T("Прозрачность"), new[] { L.T("Плотнее"), L.T("Прозрачнее") }, () => st.SpotlightTransparency, v => st.SpotlightTransparency = v)
+                .Button(L.T("Посмотреть, как выглядит"), L.T("Открыть поиск"), Modules.Launcher.Launcher.ToggleSpotlight))
             .Build();
     }
 

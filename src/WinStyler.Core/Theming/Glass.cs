@@ -69,12 +69,23 @@ public static class Glass
         }
     }
 
+    /// <summary>
+    /// Windows сама скругляет углы окон (Windows 11). В Windows 10 окна квадратные — свои рамки
+    /// и подложки тогда тоже должны быть квадратными, иначе из-под скругления торчат углы окна.
+    /// </summary>
+    public static bool SystemRoundsCorners { get; } = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000);
+
+    /// <summary>Радиус скругления окна Windows 11 (в DIP — Windows масштабирует его вместе с экраном).</summary>
+    public const double SystemCornerRadius = 8;
+
     /// <summary>Скругление углов окна средствами Windows 11.</summary>
-    public static void SetRoundCorners(IntPtr hwnd, bool round)
-    {
-        int value = round ? 2 /* DWMWCP_ROUND */ : 1 /* DWMWCP_DONOTROUND */;
+    public static void SetRoundCorners(IntPtr hwnd, bool round) => SetCorners(hwnd, round ? 2 /* DWMWCP_ROUND */ : 1 /* DWMWCP_DONOTROUND */);
+
+    /// <summary>Небольшое скругление Windows 11 (как у меню, 4 px).</summary>
+    public static void SetSmallCorners(IntPtr hwnd) => SetCorners(hwnd, 3 /* DWMWCP_ROUNDSMALL */);
+
+    private static void SetCorners(IntPtr hwnd, int value) =>
         NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_WINDOW_CORNER_PREFERENCE, ref value, sizeof(int));
-    }
 
     public static void SetDarkFrame(IntPtr hwnd, bool dark)
     {

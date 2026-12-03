@@ -230,21 +230,34 @@ public sealed class StartMenuWindow : LauncherWindow
         var d = SettingsStore.Current.Dock;
         Height = Math.Min(MenuHeight, work.Height - 24);
         double gap = 12;
+        // Меню открывается у Dock: с той же стороны и примерно там же вдоль края, где стоит Dock.
+        double along = Math.Clamp(d.AlongEdge, 0, 1);
+        // Dock, отодвинутый от края, место у края не резервирует — меню встаёт за ним.
+        double dockSpace = Shell.DockFloatingSpace > 0 ? Shell.DockFloatingSpace : d.AutoHide ? d.IconSize + 28 : 0;
+        double AlongX() => work.Left + gap + Math.Max(0, work.Width - Width - gap * 2) * along;
+        double AlongY() => work.Top + gap + Math.Max(0, work.Height - Height - gap * 2) * along;
         switch (d.Position)
         {
             case DockPosition.Left:
-                Left = work.Left + gap + (d.AutoHide ? d.IconSize + 28 : 0);
-                Top = work.Top + (work.Height - Height) / 2;
+                Left = work.Left + gap + dockSpace;
+                Top = AlongY();
                 break;
             case DockPosition.Right:
-                Left = work.Right - Width - gap - (d.AutoHide ? d.IconSize + 28 : 0);
-                Top = work.Top + (work.Height - Height) / 2;
+                Left = work.Right - Width - gap - dockSpace;
+                Top = AlongY();
+                break;
+            case DockPosition.Top:
+                Left = AlongX();
+                Top = work.Top + gap + dockSpace;
                 break;
             default:
-                Left = work.Left + (work.Width - Width) / 2;
-                Top = work.Bottom - Height - gap - (d.AutoHide ? d.IconSize + 28 : 0);
+                Left = AlongX();
+                Top = work.Bottom - Height - gap - dockSpace;
                 break;
         }
+        // Dock далеко от края — меню не должно уехать за экран.
+        Left = Math.Clamp(Left, work.Left, Math.Max(work.Left, work.Right - Width));
+        Top = Math.Clamp(Top, work.Top, Math.Max(work.Top, work.Bottom - Height));
     }
 
     private void OnQuery()

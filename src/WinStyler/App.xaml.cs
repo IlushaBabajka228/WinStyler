@@ -30,11 +30,16 @@ public partial class App : Application
 
         Core.Localization.L.Init(SettingsStore.PeekLanguage());
         bool wantSettings = e.Args.Contains("--settings");
+        // --settings [страница] — открыть настройки сразу на нужной странице (dock, menubar, start…).
+        int si = Array.IndexOf(e.Args, "--settings");
+        string settingsPage = si >= 0 && si + 1 < e.Args.Length && !e.Args[si + 1].StartsWith("--") ? e.Args[si + 1] : "";
         // --exit — закрыть работающую копию (так делает установщик перед обновлением и удалением).
         bool wantExit = e.Args.Contains("--exit");
         // --start / --spotlight — открыть «Пуск» или поиск (можно повесить на ярлык или кнопку мыши).
         bool wantStart = e.Args.Contains("--start");
         bool wantSpotlight = e.Args.Contains("--spotlight");
+        // --cleaner — открыть «Очистку диска».
+        bool wantCleaner = e.Args.Contains("--cleaner");
         // --finder [папка] — открыть Проводник WinStyler.
         int fi = Array.IndexOf(e.Args, "--finder");
         string? finderRequest = fi < 0 ? null : fi + 1 < e.Args.Length ? e.Args[fi + 1] : "";
@@ -45,8 +50,8 @@ public partial class App : Application
             // Уже запущено — передаём просьбу работающей копии: открыть Проводник или настройки.
             try
             {
-                System.IO.File.WriteAllText(RequestFile, wantExit ? "exit" : wantStart ? "start" : wantSpotlight ? "spotlight"
-                    : finderRequest != null ? "finder|" + finderRequest : "settings");
+                System.IO.File.WriteAllText(RequestFile, wantExit ? "exit" : wantStart ? "start" : wantSpotlight ? "spotlight" : wantCleaner ? "cleaner"
+                    : finderRequest != null ? "finder|" + finderRequest : "settings|" + settingsPage);
                 using var ev = EventWaitHandle.OpenExisting(OpenSettingsEvent);
                 ev.Set();
             }
@@ -77,8 +82,9 @@ public partial class App : Application
         SessionEnding += (_, _) => Shell.EmergencyCleanup();
 
         Shell.Start();
-        if (wantSettings || SettingsStore.IsFirstRun) Shell.OpenSettings();
+        if (wantSettings || SettingsStore.IsFirstRun) Shell.OpenSettings(settingsPage.Length > 0 ? settingsPage : null);
         if (finderRequest != null) Modules.Finder.Finder.Open(finderRequest.Length > 0 ? finderRequest : null);
+        if (wantCleaner) Modules.Cleaner.CleanerWindow.ShowSingle();
     }
 
     /// <summary>Перезапустить WinStyler (новая копия дождётся закрытия этой).</summary>
@@ -113,12 +119,13 @@ public partial class App : Application
         }
         if (request == "start") Modules.Launcher.Launcher.ToggleStart();
         else if (request == "spotlight") Modules.Launcher.Launcher.ToggleSpotlight();
+        else if (request == "cleaner") Modules.Cleaner.CleanerWindow.ShowSingle();
         else if (request.StartsWith("finder|"))
         {
             string path = request["finder|".Length..];
             Modules.Finder.Finder.Open(path.Length > 0 ? path : null);
         }
-        else Shell.OpenSettings();
+        else Shell.OpenSettings(request.StartsWith("settings|") && request.Length > "settings|".Length ? request["settings|".Length..] : null);
     }
 
     private void OnCrash(object sender, DispatcherUnhandledExceptionEventArgs e)

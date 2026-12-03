@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using WinStyler.Core.Controls;
+using WinStyler.Core.Icons;
 using WinStyler.Core.Interop;
 using WinStyler.Core.Localization;
 using WinStyler.Core.Settings;
@@ -29,7 +30,10 @@ public abstract class LauncherWindow : Window
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
         Topmost = true;
-        AllowsTransparency = false;
+        // Обычно окно не layered: так Windows 11 сама скругляет углы и даёт тень.
+        // Layered — только для своей формы, которую Windows не умеет (её прозрачные углы честно прозрачны).
+        IsLayered = UseLayered;
+        AllowsTransparency = IsLayered;
         Background = Brushes.Transparent;
         UseLayoutRounding = true;
         FontFamily = (FontFamily)FindResource("UiFont");
@@ -67,6 +71,11 @@ public abstract class LauncherWindow : Window
         };
     }
 
+    /// <summary>Окно с попиксельной прозрачностью (решается при создании окна, потом не меняется).</summary>
+    protected virtual bool UseLayered => false;
+
+    public bool IsLayered { get; }
+
     /// <summary>Esc: true — закрыть окно, false — уже обработано внутри (например, очищен поиск).</summary>
     protected virtual bool OnEscape() => true;
 
@@ -75,6 +84,7 @@ public abstract class LauncherWindow : Window
         base.OnSourceInitialized(e);
         var hwnd = new WindowInteropHelper(this).Handle;
         NativeMethods.AddExStyle(hwnd, NativeMethods.WS_EX_TOOLWINDOW);
+        if (IsLayered) return;   // форму, рамку и стекло такое окно делает само
         Glass.PrepareTransparent(this);
         if (SettingsStore.Current.Appearance.Glass) Glass.SetBlur(hwnd, true);
         Glass.SetRoundCorners(hwnd, true);
@@ -241,10 +251,37 @@ internal static class Ui
     public static FrameworkElement IconFor(SearchResult r, double size)
     {
         if (r.IconPath == null) return GlyphTile(r.Glyph ?? "", r.GlyphColor, size);
+        if (r.Kind == ResultKind.File && IconLoader.IsPicture(r.IconPath)) return PictureTile(r.IconPath, size);
         var img = new Image { Width = size, Height = size, Stretch = Stretch.Uniform };
         RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
         Launcher.Icon(r.IconPath, r.Kind == ResultKind.App, size > 40 ? 256 : 96, i => img.Source = i);
         return img;
+    }
+
+    /// <summary>
+    /// Картинка — своей миниатюрой со скруглёнными углами (как в macOS), а не значком: значок картинки
+    /// у Windows часто «лист бумаги» с логотипом просмотрщика, и выглядит как лишняя рамка.
+    /// Если Windows миниатюру не строит — обычный значок.
+    /// </summary>
+    private static FrameworkElement PictureTile(string path, double size)
+    {
+        var tile = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(Math.Round(size * 0.2)) };
+        int px = (int)Math.Ceiling(size * 2);   // с запасом на масштаб экрана
+        Launcher.Thumbnail(path, px, thumb =>
+        {
+            if (thumb != null)
+            {
+                var brush = new ImageBrush(thumb) { Stretch = Stretch.UniformToFill };
+                RenderOptions.SetBitmapScalingMode(brush, BitmapScalingMode.HighQuality);
+                tile.Background = brush;
+                return;
+            }
+            var img = new Image { Stretch = Stretch.Uniform };
+            RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+            Launcher.Icon(path, false, size > 40 ? 256 : 96, i => img.Source = i);
+            tile.Child = img;
+        });
+        return tile;
     }
 
     /// <summary>Кнопка-строка с подсветкой при наведении.</summary>

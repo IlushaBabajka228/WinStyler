@@ -1,6 +1,7 @@
 ﻿<Window x:Class="WinStyler.Modules.Docking.DockWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:WinStyler.Modules.Docking"
         Title="WinStyler Dock"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -62,6 +63,8 @@
     </Window.Resources>
 
     <Grid>
+        <!-- Место Dock вдоль края (по центру, левее, правее…) — из настроек -->
+        <local:EdgeSlot x:Name="DockSlot">
         <Grid x:Name="DockArea"
               MouseMove="DockArea_MouseMove"
               MouseLeave="DockArea_MouseLeave"
@@ -89,6 +92,7 @@
 
             <ItemsControl x:Name="Items"/>
         </Grid>
+        </local:EdgeSlot>
 
         <Canvas IsHitTestVisible="False">
             <Border x:Name="Label" Opacity="0" CornerRadius="7" BorderThickness="1" Padding="11,4,11,5"

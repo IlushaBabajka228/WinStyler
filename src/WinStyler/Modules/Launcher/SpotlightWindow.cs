@@ -1,9 +1,13 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using WinStyler.Core.Localization;
+using WinStyler.Core.Controls;
 using WinStyler.Core.Platform;
+using WinStyler.Core.Settings;
+using WinStyler.Core.Theming;
 
 namespace WinStyler.Modules.Launcher;
 
@@ -21,7 +25,6 @@ public sealed class SpotlightWindow : LauncherWindow
         Title = "WinStyler Spotlight";
         Width = 700;
         SizeToContent = SizeToContent.Height;
-        Chrome.CornerRadius = new CornerRadius(14);
 
         _box = new TextBox
         {
@@ -45,7 +48,7 @@ public sealed class SpotlightWindow : LauncherWindow
         field.Children.Add(_placeholder);
         field.Children.Add(_box);
 
-        var bar = new Grid { Height = 58, Margin = new Thickness(18, 0, 18, 0) };
+        var bar = new Grid { Height = BarHeight, Margin = new Thickness(18, 0, 18, 0) };
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         bar.ColumnDefinitions.Add(new ColumnDefinition());
         var glass = Ui.Glyph("", 21);
@@ -79,6 +82,104 @@ public sealed class SpotlightWindow : LauncherWindow
             if (_results.HandleKey(e)) e.Handled = true;
         };
         _results.Chosen += Choose;
+        if (WantsGlassWindow)
+        {
+            // Поиск принадлежит окну-стеклу — значит, всегда выше него.
+            _glassWindow = new GlassBackdropWindow();
+            new WindowInteropHelper(this).Owner = _glassWindow.Handle;
+            _glassWindow.Show();
+            SizeChanged += (_, _) => UpdateGlass();
+            LocationChanged += (_, _) => UpdateGlass();
+            IsVisibleChanged += (_, _) => UpdateGlass();
+            Closed += (_, _) => _glassWindow.Close();
+        }
+    }
+
+    // ----- Вид окна (углы, рамка, прозрачность — настраиваются) -----
+
+    /// <summary>Скругление крупнее, чем умеет Windows 11 (8 px): такое окно рисует свою форму само.</summary>
+    public static bool OwnShape(string corners) => corners is "large" or "pill";
+
+    protected override bool UseLayered => OwnShape(SettingsStore.Current.Start.SpotlightCorners);
+
+    /// <summary>Сменили форму так, что окно нужно создать заново (layered или нет — решается только при создании).</summary>
+    public bool NeedsRebuild => IsLayered != UseLayered || (IsLayered && (_glassWindow != null) != WantsGlassWindow);
+
+    private const double BarHeight = 58;
+
+    /// <summary>
+    /// Углы до 8 px делает сама Windows 11 — с родной тенью и рамкой. Крупнее она не умеет:
+    /// тогда окно layered и рисует форму и рамку само.
+    /// </summary>
+    private void ApplyLook()
+    {
+        var st = SettingsStore.Current.Start;
+        var hwnd = new WindowInteropHelper(this).EnsureHandle();
+        bool dark = ThemeManager.IsDark;
+        bool glass = SettingsStore.Current.Appearance.Glass;
+        bool own = IsLayered;
+
+        double radius;
+        switch (st.SpotlightCorners)
+        {
+            case "none": radius = 0; Glass.SetRoundCorners(hwnd, false); break;
+            case "small": radius = 4; Glass.SetSmallCorners(hwnd); break;
+            case "large": radius = 18; break;
+            case "pill": radius = BarHeight / 2; break;
+            default: radius = Glass.SystemRoundsCorners ? Glass.SystemCornerRadius : 0; Glass.SetRoundCorners(hwnd, true); break;
+        }
+        Chrome.CornerRadius = new CornerRadius(radius);
+
+        // Рамка: у системных углов — рамка Windows, у своей формы — своя.
+        var thin = dark ? Color.FromRgb(0x55, 0x55, 0x5A) : Color.FromRgb(0xC8, 0xC8, 0xCE);
+        var accent = (TryFindResource("Theme.Accent") as SolidColorBrush)?.Color ?? Colors.DodgerBlue;
+        if (!own) Glass.SetBorderColor(hwnd, st.SpotlightBorder switch { "none" => null, "accent" => accent, _ => thin });
+        if (st.SpotlightBorder == "accent")
+        {
+            Chrome.BorderBrush = new SolidColorBrush(accent);
+            Chrome.BorderThickness = new Thickness(own ? 2 : 1);   // у системной рамки 1 px уже есть
+        }
+        else if (own && st.SpotlightBorder != "none")
+        {
+            Chrome.BorderBrush = new SolidColorBrush(thin);
+            Chrome.BorderThickness = new Thickness(1);
+        }
+        else Chrome.BorderThickness = new Thickness(0);
+
+        // Прозрачность: со стеклом — сквозь окно видно размытое, без стекла — то, что за ним.
+        // Полный диапазон от плотного фона (0) до почти чистого стекла (1). Раньше считали от и так полупрозрачного
+        // оттенка стекла — при прозрачном оформлении ползунок почти ничего не менял.
+        double t = Math.Clamp(st.SpotlightTransparency, 0, 1);
+        var key = glass ? "Glass.FlyoutTint" : "Theme.WindowBg";
+        var c = (TryFindResource(key) as SolidColorBrush)?.Color ?? Color.FromRgb(0x2A, 0x2A, 0x2E);
+        double alpha = 1 - 0.94 * t;
+        Chrome.Background = new SolidColorBrush(Color.FromArgb((byte)Math.Round(255 * Math.Clamp(alpha, 0.06, 1)), c.R, c.G, c.B));
+        if (!glass && !own) Glass.SetClear(hwnd, t > 0.01);
+        _radius = radius;
+    }
+
+    private double _radius;
+
+    // Своя форма со стеклом: размытие Windows не смотрит на прозрачность пикселей и залило бы углы прямоугольником.
+    // Поэтому стекло — отдельное окно под поиском (как у Dock), обрезанное по той же форме.
+    private GlassBackdropWindow? _glassWindow;
+
+    private bool WantsGlassWindow => IsLayered && SettingsStore.Current.Appearance.Glass;
+
+    private void UpdateGlass()
+    {
+        if (_glassWindow == null) return;
+        if (!WantsGlassWindow || !IsVisible || ActualWidth <= 0)
+        {
+            _glassWindow.SetShown(false);
+            return;
+        }
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var tl = PointToScreen(new Point(0, 0));
+        int w = (int)Math.Round(ActualWidth * dpi.DpiScaleX), h = (int)Math.Round(ActualHeight * dpi.DpiScaleY);
+        int r = (int)Math.Round(_radius * dpi.DpiScaleX);
+        // На пиксель внутрь — чтобы размытие не выглядывало из-под сглаженного края.
+        _glassWindow.Place((int)Math.Round(tl.X) + 1, (int)Math.Round(tl.Y) + 1, w - 2, h - 2, Math.Max(0, r - 1));
     }
 
     internal static ControlTemplate BareTemplate()
@@ -110,6 +211,7 @@ public sealed class SpotlightWindow : LauncherWindow
     {
         AppCatalog.RefreshAsync();
         _box.Clear();
+        ApplyLook();
     }
 
     protected override void OnDismissed() => _session.Cancel();

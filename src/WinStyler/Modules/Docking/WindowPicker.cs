@@ -237,6 +237,10 @@ public sealed class WindowPicker : Window
                 x = a.X - size.Width - 14;
                 y = (a.Y + b.Y) / 2 - size.Height / 2;
                 break;
+            case DockPosition.Top:
+                x = (a.X + b.X) / 2 - size.Width / 2;
+                y = b.Y + 14;
+                break;
             default:
                 x = (a.X + b.X) / 2 - size.Width / 2;
                 y = a.Y - size.Height - 14;

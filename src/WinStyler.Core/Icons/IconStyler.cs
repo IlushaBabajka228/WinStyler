@@ -19,8 +19,91 @@ public static class IconStyler
 
     public static BitmapSource Style(BitmapSource raw, IconStyle style, bool dark)
     {
-        if (style == IconStyle.Windows) return WithShadow(raw, small: true);
+        if (style == IconStyle.Windows) return WithShadow(Normalize(raw), small: true);
         return WithShadow(MacTile(raw, dark), small: false);
+    }
+
+    /// <summary>Где на картинке рисунок и какой он.</summary>
+    private readonly record struct Shape(Int32Rect Box, double Fill, double Squareness, bool IsTile);
+
+    private static BitmapSource ToPbgra(BitmapSource raw) =>
+        raw.Format == PixelFormats.Pbgra32 ? raw : new FormatConvertedBitmap(raw, PixelFormats.Pbgra32, null, 0);
+
+    private static Shape? Measure(byte[] px, int w, int h)
+    {
+        int minX = w, minY = h, maxX = -1, maxY = -1;
+        long opaque = 0;
+        for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+        {
+            if (px[(y * w + x) * 4 + 3] <= 40) continue;
+            opaque++;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+        if (maxX < 0) return null;
+        var box = new Int32Rect(minX, minY, maxX - minX + 1, maxY - minY + 1);
+        double fill = opaque / (double)(box.Width * box.Height);
+        double squareness = Math.Min(box.Width, box.Height) / (double)Math.Max(box.Width, box.Height);
+        return new Shape(box, fill, squareness, fill > 0.86 && squareness > 0.92 && SolidToEdges(px, w, box));
+    }
+
+    /// <summary>
+    /// Готовая плитка — непрозрачна вдоль всех четырёх сторон (кроме скруглённых углов).
+    /// Просто плотный значок (Word, CrystalDiskInfo) у какой-то стороны прозрачен — его растягивать нельзя.
+    /// </summary>
+    private static bool SolidToEdges(byte[] px, int w, Int32Rect b)
+    {
+        int inset = Math.Max(1, b.Width / 48);
+        bool Side(Func<int, int> alphaAt, int len)
+        {
+            int ok = 0, n = 0;
+            for (int t = len / 5; t < len * 4 / 5; t++, n++)
+                if (alphaAt(t) > 200) ok++;
+            return n > 0 && ok >= n * 0.95;
+        }
+        int A(int x, int y) => px[(y * w + x) * 4 + 3];
+        return Side(t => A(b.X + t, b.Y + inset), b.Width)
+            && Side(t => A(b.X + t, b.Y + b.Height - 1 - inset), b.Width)
+            && Side(t => A(b.X + inset, b.Y + t), b.Height)
+            && Side(t => A(b.X + b.Width - 1 - inset, b.Y + t), b.Height);
+    }
+
+    /// <summary>
+    /// Размер рисунка «на глаз»: одинаковая площадь, а не одинаковая длинная сторона — иначе узкие
+    /// значки (Калькулятор, Блокнот) выходят мельче круглых, а круглые — мельче квадратных.
+    /// Плотные квадраты чуть уменьшаем: они кажутся крупнее.
+    /// </summary>
+    private static double OpticalScale(Shape shape, double target, double maxSide)
+    {
+        var b = shape.Box;
+        // Площадь с поправкой на заполненность (корень — чтобы «дырявые» значки не раздувало).
+        double area = b.Width * (double)b.Height * Math.Sqrt(Math.Clamp(shape.Fill, 0.3, 1));
+        double scale = target / Math.Sqrt(area);
+        if (shape.Fill > 0.85 && shape.Squareness > 0.9) scale *= 0.95;
+        return Math.Min(scale, maxSide / Math.Max(b.Width, b.Height));
+    }
+
+    /// <summary>
+    /// Стиль Windows: тот же значок, но без пустых полей вокруг и одного видимого размера с остальными.
+    /// </summary>
+    private static BitmapSource Normalize(BitmapSource raw)
+    {
+        var src = ToPbgra(raw);
+        int w = src.PixelWidth, h = src.PixelHeight;
+        var px = new byte[w * h * 4];
+        src.CopyPixels(px, w * 4, 0);
+        if (Measure(px, w, h) is not { } shape) return raw;
+
+        double scale = OpticalScale(shape, S * 0.94, S);
+        double dw = shape.Box.Width * scale, dh = shape.Box.Height * scale;
+        var dv = new DrawingVisual();
+        RenderOptions.SetBitmapScalingMode(dv, BitmapScalingMode.HighQuality);
+        using (var dc = dv.RenderOpen())
+            dc.DrawImage(new CroppedBitmap(src, shape.Box), new Rect((S - dw) / 2, (S - dh) / 2, dw, dh));
+        return Render(dv);
     }
 
     /// <summary>Суперэллипс — форма иконок macOS (скруглённый квадрат с плавными углами).</summary>
@@ -48,24 +131,11 @@ public static class IconStyler
 
     private static BitmapSource MacTile(BitmapSource raw, bool dark)
     {
-        BitmapSource src = raw.Format == PixelFormats.Pbgra32 ? raw : new FormatConvertedBitmap(raw, PixelFormats.Pbgra32, null, 0);
+        var src = ToPbgra(raw);
         int w = src.PixelWidth, h = src.PixelHeight;
         var px = new byte[w * h * 4];
         src.CopyPixels(px, w * 4, 0);
-
-        // Находим реальные границы рисунка.
-        int minX = w, minY = h, maxX = -1, maxY = -1;
-        long opaque = 0;
-        for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++)
-        {
-            if (px[(y * w + x) * 4 + 3] <= 40) continue;
-            opaque++;
-            if (x < minX) minX = x;
-            if (x > maxX) maxX = x;
-            if (y < minY) minY = y;
-            if (y > maxY) maxY = y;
-        }
+        var found = Measure(px, w, h);
 
         var shape = Squircle(TileRect);
         var dv = new DrawingVisual();
@@ -74,18 +144,16 @@ public static class IconStyler
         using (var dc = dv.RenderOpen())
         {
             dc.PushClip(shape);
-            if (maxX < 0)
+            if (found is not { } info)
             {
                 dc.DrawRectangle(TileBrush(dark), null, TileRect);
             }
             else
             {
-                var bbox = new Int32Rect(minX, minY, maxX - minX + 1, maxY - minY + 1);
-                double fill = opaque / (double)(bbox.Width * bbox.Height);
-                double squareness = Math.Min(bbox.Width, bbox.Height) / (double)Math.Max(bbox.Width, bbox.Height);
+                var bbox = info.Box;
                 BitmapSource cropped = new CroppedBitmap(src, bbox);
 
-                if (fill > 0.86 && squareness > 0.9)
+                if (info.IsTile)
                 {
                     // Иконка уже плитка — растягиваем на всю форму (в тёмном стиле перекрашиваем фон).
                     if (dark) cropped = DarkenTile(cropped);
@@ -97,8 +165,7 @@ public static class IconStyler
                 {
                     // "Старая" иконка — кладём на плитку, как делает macOS.
                     dc.DrawRectangle(TileBrush(dark), null, TileRect);
-                    double box = TileRect.Width * 0.66;
-                    double scale = box / Math.Max(bbox.Width, bbox.Height);
+                    double scale = OpticalScale(info, TileRect.Width * 0.64, TileRect.Width * 0.76);
                     double dw = bbox.Width * scale, dh = bbox.Height * scale;
                     double cx = TileRect.X + TileRect.Width / 2, cy = TileRect.Y + TileRect.Height / 2;
                     dc.DrawImage(cropped, new Rect(cx - dw / 2, cy - dh / 2, dw, dh));

@@ -17,7 +17,8 @@ public class FlyoutWindow : Window
 {
     private readonly Border _chrome;
     private readonly ContentControl _body;
-    private double _anchorRight;
+    // К чему окно привязано (DIP): если задан правый / нижний край — окно растёт от него, иначе от левого / верхнего.
+    private double? _left, _top, _right, _bottom;
 
     public FlyoutWindow()
     {
@@ -50,7 +51,7 @@ public class FlyoutWindow : Window
         Closing += (_, _) => _closing = true;
         Deactivated += (_, _) => SafeClose();
         KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) SafeClose(); };
-        SizeChanged += (_, _) => AlignToAnchor();
+        SizeChanged += (_, _) => { if (IsLoaded) Reflow(new Size(ActualWidth, ActualHeight)); };
     }
 
     private bool _closing;
@@ -82,29 +83,39 @@ public class FlyoutWindow : Window
     }
 
     /// <summary>Показать под точкой (в DIP): правый край окна = right, верх = top.</summary>
-    public void ShowAt(double right, double top)
+    public void ShowAt(double right, double top) => ShowFrom(top: top, right: right);
+
+    /// <summary>
+    /// Показать, привязав к краям (в DIP): задают левый или правый край и верхний или нижний.
+    /// <paramref name="slide"/> — откуда «выезжает» содержимое (от строки меню: сверху, снизу или сбоку).
+    /// </summary>
+    public void ShowFrom(double? left = null, double? top = null, double? right = null, double? bottom = null, Vector? slide = null)
     {
-        _anchorRight = right;
+        (_left, _top, _right, _bottom) = (left, top, right, bottom);
         _chrome.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        Top = top;
-        Left = ClampLeft(right - _chrome.DesiredSize.Width);
+        Reflow(_chrome.DesiredSize);
         Show();
         Activate();
         var watcher = new OutsideClickWatcher(this, SafeClose);
         Closed += (_, _) => watcher.Dispose();
 
-        // Содержимое плавно появляется и чуть "съезжает" вниз — как в macOS.
+        // Содержимое плавно появляется и чуть «съезжает» от строки меню — как в macOS.
+        var from = slide ?? new Vector(0, -6);
         var duration = TimeSpan.FromMilliseconds(180);
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var shift = (TranslateTransform)_body.RenderTransform;
         _body.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, duration) { EasingFunction = ease });
-        _body.RenderTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-6, 0, duration) { EasingFunction = ease });
+        shift.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(from.X, 0, duration) { EasingFunction = ease });
+        shift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(from.Y, 0, duration) { EasingFunction = ease });
     }
 
-    private void AlignToAnchor()
+    /// <summary>Поставить окно по привязке и не дать ему вылезти за экран (размер содержимого может меняться).</summary>
+    private void Reflow(Size size)
     {
-        if (_anchorRight > 0 && IsLoaded) Left = ClampLeft(_anchorRight - ActualWidth);
+        double sw = SystemParameters.PrimaryScreenWidth, sh = SystemParameters.PrimaryScreenHeight;
+        double x = _right is double r ? r - size.Width : _left ?? 6;
+        double y = _bottom is double b ? b - size.Height : _top ?? 6;
+        Left = Math.Max(6, Math.Min(sw - 6 - size.Width, x));
+        Top = Math.Max(6, Math.Min(sh - 6 - size.Height, y));
     }
-
-    private static double ClampLeft(double left) =>
-        Math.Max(6, Math.Min(SystemParameters.PrimaryScreenWidth - 6 - 10, left));
 }

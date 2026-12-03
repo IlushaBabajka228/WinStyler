@@ -92,7 +92,12 @@ public static class HotkeyService
     private static string? _key;
     private static readonly Dictionary<int, CustomAction> _registered = new();
     private const int SpotlightId = 0x4FFF;
-    private static bool _spotlight;
+    private const int MenuBarId = 0x4FFE;
+    private static bool _spotlight, _menuBar;
+
+    /// <summary>Сочетание для строки меню нужно, только когда она прячется и выезжает по клавише.</summary>
+    private static string? MenuBarHotkey => SettingsStore.Current.MenuBar is { Enabled: true, AutoHide: true } m && m.RevealMode != "hover"
+        ? m.RevealHotkey : null;
 
     /// <summary>Сочетания, которые не удалось занять (уже заняты другой программой).</summary>
     public static HashSet<string> Failed { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -107,12 +112,13 @@ public static class HotkeyService
         // Перерегистрируем, только если сочетания или действия поменялись (Apply зовётся на каждое изменение настроек).
         string key = string.Join("|", SettingsStore.Current.MenuBar.Actions.Select(a => $"{a.Hotkey}>{a.Target}>{a.Arguments}"));
         var st = SettingsStore.Current.Start;
-        key += $"|spotlight:{st.SpotlightEnabled}:{st.SpotlightHotkey}";
+        key += $"|spotlight:{st.SpotlightEnabled}:{st.SpotlightHotkey}|menubar:{MenuBarHotkey}";
         if (key == _key) return;
         _key = key;
         foreach (var id in _registered.Keys) UnregisterHotKey(_source.Handle, id);
         if (_spotlight) UnregisterHotKey(_source.Handle, SpotlightId);
-        _spotlight = false;
+        if (_menuBar) UnregisterHotKey(_source.Handle, MenuBarId);
+        _spotlight = _menuBar = false;
         _registered.Clear();
         Failed.Clear();
 
@@ -120,6 +126,11 @@ public static class HotkeyService
         {
             if (RegisterHotKey(_source.Handle, SpotlightId, sm | 0x4000, sv)) _spotlight = true;
             else Failed.Add(st.SpotlightHotkey);
+        }
+        if (MenuBarHotkey is { } mk && TryParse(mk, out uint mm, out uint mv))
+        {
+            if (RegisterHotKey(_source.Handle, MenuBarId, mm | 0x4000, mv)) _menuBar = true;
+            else Failed.Add(mk);
         }
 
         int next = 0x5000;
@@ -134,6 +145,12 @@ public static class HotkeyService
 
     private static IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (msg == 0x0312 && wParam.ToInt32() == MenuBarId)
+        {
+            handled = true;
+            Application.Current.Dispatcher.BeginInvoke(Shell.ToggleMenuBar);
+            return IntPtr.Zero;
+        }
         if (msg == 0x0312 && wParam.ToInt32() == SpotlightId)
         {
             handled = true;

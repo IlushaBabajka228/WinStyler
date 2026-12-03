@@ -1,6 +1,7 @@
 <Window x:Class="WinStyler.Modules.MenuBar.MenuBarWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:WinStyler.Modules.MenuBar"
         xmlns:loc="clr-namespace:WinStyler.Core.Localization;assembly=WinStyler.Core"
         Title="WinStyler MenuBar"
         WindowStyle="None"
@@ -20,10 +21,10 @@
             BorderBrush="{DynamicResource Glass.Separator}"
             BorderThickness="0,0,0,1">
         <Border x:Name="BarOverlay">
-        <DockPanel LastChildFill="False" Margin="8,0">
+        <DockPanel x:Name="BarPanel" LastChildFill="False" Margin="8,0">
 
             <!-- ===== Слева: логотип и активная программа ===== -->
-            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+            <StackPanel x:Name="StartGroup" Orientation="Horizontal" DockPanel.Dock="Left">
                 <Button x:Name="LogoButton" Style="{StaticResource MenuBarItem}" Padding="11,0" Click="Logo_Click" ToolTip="{loc:T 'Меню системы'}">
                     <Grid Width="13" Height="13">
                         <Grid.ColumnDefinitions>
@@ -43,12 +44,14 @@
                     </Grid>
                 </Button>
                 <Button x:Name="AppNameButton" Style="{StaticResource MenuBarItem}" Click="AppName_Click">
-                    <TextBlock x:Name="AppNameText" FontWeight="Bold" MaxWidth="320" TextTrimming="CharacterEllipsis"/>
+                    <local:SidewaysBox x:Name="AppNameBox">
+                        <TextBlock x:Name="AppNameText" FontWeight="Bold" MaxWidth="320" TextTrimming="CharacterEllipsis"/>
+                    </local:SidewaysBox>
                 </Button>
             </StackPanel>
 
             <!-- ===== Справа: статусы ===== -->
-            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+            <StackPanel x:Name="EndGroup" Orientation="Horizontal" DockPanel.Dock="Right">
 
                 <!-- Свои кнопки и виджеты (собираются в коде) -->
                 <StackPanel x:Name="ActionsPanel" Orientation="Horizontal"/>
@@ -86,8 +89,9 @@
                 </Button>
 
                 <Button x:Name="BatteryButton" Style="{StaticResource MenuBarItem}" Click="Battery_Click" ToolTip="{loc:T 'Аккумулятор'}">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock x:Name="BatteryText" FontSize="12" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                    <StackPanel x:Name="BatteryPanel" Orientation="Horizontal">
+                        <TextBlock x:Name="BatteryText" HorizontalAlignment="Center" FontSize="12" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                         <Grid VerticalAlignment="Center">
                             <Border Width="24" Height="12" CornerRadius="3.5" BorderThickness="1.2" BorderBrush="{DynamicResource Glass.Text}" Opacity="0.55"/>
                             <Border x:Name="BatteryFill" Height="7" CornerRadius="1.5" HorizontalAlignment="Left" Margin="2.5,0,0,0"
@@ -96,6 +100,7 @@
                                        HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
                         </Grid>
                         <Border Width="1.6" Height="4.5" CornerRadius="0,1,1,0" Background="{DynamicResource Glass.Text}" Opacity="0.55" Margin="0.6,0,0,0"/>
+                        </StackPanel>
                     </StackPanel>
                 </Button>
 

@@ -4,6 +4,9 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Path = System.Windows.Shapes.Path;
+using Shape = System.Windows.Shapes.Shape;
 using System.Windows.Threading;
 using Windows.Media.Control;
 using WinStyler.Core.Controls;
@@ -18,13 +21,16 @@ public partial class MenuBarWindow
 {
     private readonly DispatcherTimer _widgetTimer = new() { Interval = TimeSpan.FromSeconds(1.5) };
     private TextBlock? _cpuText, _ramText, _netText, _diskText, _musicText, _musicGlyph;
-    private Button? _musicButton;
+    private Button? _musicButton, _prevButton, _playButton, _nextButton;
+    private Path? _playIcon;
+    private Border? _musicCover;
+    private StackPanel? _musicPanel;
     private string _widgetKey = "";
 
     private void BuildWidgets()
     {
         // Пересобираем, только если набор виджетов или кнопок поменялся.
-        string key = string.Join("|", M.WidgetNowPlaying, M.WidgetCpu, M.WidgetRam, M.WidgetNetSpeed, M.WidgetDisk,
+        string key = string.Join("|", IsVertical, M.WidgetNowPlaying, M.NowPlayingButtons, M.NowPlayingCover, M.WidgetCpu, M.WidgetRam, M.WidgetNetSpeed, M.WidgetDisk,
             string.Join(";", M.Actions.Select(a => $"{a.Title}/{a.Label}/{a.Target}/{a.Hotkey}/{a.ShowInMenuBar}")));
         if (key == _widgetKey) return;
         _widgetKey = key;
@@ -33,33 +39,30 @@ public partial class MenuBarWindow
         foreach (var a in M.Actions.Where(a => a.ShowInMenuBar && a.Target.Length > 0))
         {
             var action = a;
-            var b = WidgetButton(new TextBlock
+            string label = string.IsNullOrWhiteSpace(a.Label) ? a.Title : a.Label;
+            // В вертикальной строке слово поворачиваем, а значок (эмодзи, пара букв) оставляем прямо.
+            var b = WidgetButton(new SidewaysBox(new TextBlock
             {
-                Text = string.IsNullOrWhiteSpace(a.Label) ? a.Title : a.Label,
+                Text = label,
                 FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI Emoji, Segoe UI Symbol"),
                 FontSize = 13.5,
-            }, a.Title + (a.Hotkey.Length > 0 ? $"  ({a.Hotkey})" : ""));
+                MaxWidth = 200,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            }, IsVertical && new System.Globalization.StringInfo(label).LengthInTextElements > 2), a.Title + (a.Hotkey.Length > 0 ? $"  ({a.Hotkey})" : ""));
             b.Click += (_, _) => ActionRunner.Run(action);
             ActionsPanel.Children.Add(b);
         }
 
         WidgetsPanel.Children.Clear();
         _cpuText = _ramText = _netText = _diskText = _musicText = null;
-        _musicButton = null;
+        _musicButton = _prevButton = _playButton = _nextButton = null;
+        _musicGlyph = null;
+        _playIcon = null;
+        _musicCover = null;
+        _musicPanel = null;
+        _coverKey = null;
 
-        if (M.WidgetNowPlaying)
-        {
-            _musicGlyph = new TextBlock { FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
-            _musicText = new TextBlock { MaxWidth = 220, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
-            var sp = new StackPanel { Orientation = Orientation.Horizontal };
-            sp.Children.Add(_musicGlyph);
-            sp.Children.Add(_musicText);
-            _musicButton = WidgetButton(sp, L.T("Сейчас играет"));
-            _musicButton.Visibility = Visibility.Collapsed;
-            Wire(_musicButton, (_, _) => ShowMusicMenu());
-            WidgetsPanel.Children.Add(_musicButton);
-            _ = InitMediaAsync();
-        }
+        if (M.WidgetNowPlaying) BuildMusicWidget();
         if (M.WidgetCpu) WidgetsPanel.Children.Add(StatWidget("", L.T("Процессор — открыть Диспетчер задач"), out _cpuText, () => ShellActions.Open("taskmgr.exe")));
         if (M.WidgetRam) WidgetsPanel.Children.Add(StatWidget("", L.T("Память — открыть Диспетчер задач"), out _ramText, () => ShellActions.Open("taskmgr.exe")));
         if (M.WidgetNetSpeed) WidgetsPanel.Children.Add(StatWidget("", L.T("Скорость сети (загрузка / отдача)"), out _netText, () => ShellActions.Open("ms-settings:datausage")));
@@ -79,20 +82,121 @@ public partial class MenuBarWindow
         else _widgetTimer.Stop();
     }
 
-    private Button WidgetButton(UIElement content, string tip) => new()
+    /// <summary>
+    /// «Сейчас играет»: обложка и название (клик — меню с подробностями), рядом кнопки «назад / пауза / вперёд»,
+    /// которые срабатывают сразу, без меню.
+    /// </summary>
+    private void BuildMusicWidget()
     {
-        Style = (Style)FindResource("MenuBarItem"),
-        Content = content,
-        ToolTip = tip,
-        Padding = new Thickness(7, 0, 7, 0),
-    };
+        var o = IsVertical ? Orientation.Vertical : Orientation.Horizontal;
+        _musicPanel = new StackPanel { Orientation = o, Visibility = Visibility.Collapsed };
+        var sp = new StackPanel { Orientation = o };
+        if (M.NowPlayingCover)
+        {
+            _musicCover = new Border
+            {
+                Width = 18, Height = 18, CornerRadius = new CornerRadius(4), Margin = IsVertical ? new Thickness(0, 0, 0, 7) : new Thickness(0, 0, 7, 0),
+                VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Visibility = Visibility.Collapsed,
+            };
+            sp.Children.Add(_musicCover);
+        }
+        if (!M.NowPlayingButtons)
+        {
+            // Без кнопок состояние видно по значку слева, как раньше.
+            _musicGlyph = new TextBlock { FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = IsVertical ? new Thickness(0, 0, 0, 6) : new Thickness(0, 0, 6, 0) };
+            sp.Children.Add(_musicGlyph);
+        }
+        _musicText = new TextBlock
+        {
+            MaxWidth = IsVertical ? 180 : 220, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12.5,
+            VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+        };
+        sp.Children.Add(new SidewaysBox(_musicText, IsVertical) { HorizontalAlignment = HorizontalAlignment.Center });
+        _musicButton = WidgetButton(sp, L.T("Сейчас играет"));
+        Wire(_musicButton, (_, _) => ShowMusicMenu());
+        _musicPanel.Children.Add(_musicButton);
+
+        if (M.NowPlayingButtons)
+        {
+            _prevButton = MediaButton(PrevShape, L.T("Предыдущий трек"), s => s.TrySkipPreviousAsync().AsTask(), out _);
+            _playButton = MediaButton(PauseShape, L.T("Пауза"), s => s.TryTogglePlayPauseAsync().AsTask(), out _playIcon);
+            _nextButton = MediaButton(NextShape, L.T("Следующий трек"), s => s.TrySkipNextAsync().AsTask(), out _);
+            _musicButton.Padding = new Thickness(7, 0, 3, 0);
+            if (IsVertical) Orient(_musicButton, new Thickness(7, 0, 3, 0));
+            _musicPanel.Children.Add(_prevButton);
+            _musicPanel.Children.Add(_playButton);
+            _musicPanel.Children.Add(_nextButton);
+        }
+        WidgetsPanel.Children.Add(_musicPanel);
+        _ = InitMediaAsync();
+    }
+
+    // Залитые значки плеера (как в macOS), рисуются в поле 12×12.
+    private static readonly Geometry PrevShape = Freeze(Geometry.Parse("M1.5,1.5 h1.6 v9 h-1.6 z M10.5,1.6 L3.6,6 L10.5,10.4 z"));
+    private static readonly Geometry NextShape = Freeze(Geometry.Parse("M8.9,1.5 h1.6 v9 h-1.6 z M1.5,1.6 L8.4,6 L1.5,10.4 z"));
+    private static readonly Geometry PlayShape = Freeze(Geometry.Parse("M2.5,1.2 L10.5,6 L2.5,10.8 z"));
+    private static readonly Geometry PauseShape = Freeze(Geometry.Parse("M2.2,1.5 h2.6 v9 h-2.6 z M7.2,1.5 h2.6 v9 h-2.6 z"));
+
+    private static Geometry Freeze(Geometry g)
+    {
+        g.Freeze();
+        return g;
+    }
+
+    private Button MediaButton(Geometry shape, string tip, Func<GlobalSystemMediaTransportControlsSession, Task<bool>> action, out Path icon)
+    {
+        icon = new Path
+        {
+            Data = shape, Width = 12, Height = 12, Stretch = Stretch.None,
+            VerticalAlignment = VerticalAlignment.Center, StrokeLineJoin = PenLineJoin.Round, StrokeThickness = 0.6,
+        };
+        // Цвет — как у текста строки меню (его можно поменять в настройках стиля).
+        var color = new System.Windows.Data.Binding(nameof(Control.Foreground))
+        {
+            RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(Button), 1),
+        };
+        icon.SetBinding(Shape.FillProperty, color);
+        icon.SetBinding(Shape.StrokeProperty, color);   // тонкая обводка скругляет острые углы треугольников
+        var b = WidgetButton(icon, tip);
+        b.Padding = new Thickness(5, 0, 5, 0);
+        if (IsVertical) Orient(b, new Thickness(5, 0, 5, 0));
+        b.Click += async (_, _) =>
+        {
+            if (_session is not { } s) return;
+            try { await action(s); } catch { /* плеер закрылся */ }
+        };
+        return b;
+    }
+
+    private Button WidgetButton(UIElement content, string tip)
+    {
+        var b = new Button
+        {
+            Style = (Style)FindResource("MenuBarItem"),
+            Content = content,
+            ToolTip = tip,
+            Padding = new Thickness(7, 0, 7, 0),
+        };
+        if (IsVertical) Orient(b);
+        return b;
+    }
 
     private Button StatWidget(string glyph, string tip, out TextBlock text, Action click)
     {
-        var sp = new StackPanel { Orientation = Orientation.Horizontal };
-        sp.Children.Add(new TextBlock { Text = glyph, FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0), Opacity = 0.85 });
-        text = new TextBlock { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Typography = { NumeralAlignment = FontNumeralAlignment.Tabular } };
-        sp.Children.Add(text);
+        bool v = IsVertical;
+        var sp = new StackPanel { Orientation = v ? Orientation.Vertical : Orientation.Horizontal };
+        sp.Children.Add(new TextBlock
+        {
+            Text = glyph, FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 12.5, Opacity = 0.85,
+            VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = v ? new Thickness(0, 0, 0, 5) : new Thickness(0, 0, 5, 0),
+        });
+        text = new TextBlock
+        {
+            FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+            Typography = { NumeralAlignment = FontNumeralAlignment.Tabular },
+        };
+        sp.Children.Add(new SidewaysBox(text, v) { HorizontalAlignment = HorizontalAlignment.Center });
         var b = WidgetButton(sp, tip);
         b.Click += (_, _) => click();
         return b;
@@ -141,7 +245,7 @@ public partial class MenuBarWindow
         {
             try
             {
-                var d = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)!);
+                var d = new DriveInfo(System.IO.Path.GetPathRoot(Environment.SystemDirectory)!);
                 _diskText.Text = FileOperations.FormatSize(d.AvailableFreeSpace);
             }
             catch { /* ignore */ }
@@ -197,38 +301,111 @@ public partial class MenuBarWindow
 
     private async Task UpdateMusicAsync()
     {
-        if (_musicButton == null || _musicText == null || _musicGlyph == null) return;
+        if (_musicPanel == null || _musicText == null) return;
+        var panel = _musicPanel;
         var s = _session;
         if (s == null)
         {
-            _musicButton.Visibility = Visibility.Collapsed;
+            panel.Visibility = Visibility.Collapsed;
             return;
         }
         try
         {
             var props = await s.TryGetMediaPropertiesAsync();
-            var playing = s.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+            if (panel != _musicPanel) return;   // виджет пересобрали, пока ждали
+            var info = s.GetPlaybackInfo();
+            bool playing = info?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
             _musicTitle = props?.Title ?? "";
             _musicArtist = props?.Artist ?? "";
             if (_musicTitle.Length == 0)
             {
-                _musicButton.Visibility = Visibility.Collapsed;
+                panel.Visibility = Visibility.Collapsed;
                 return;
             }
-            _musicGlyph.Text = playing ? "" : "";
+            if (_musicGlyph != null) _musicGlyph.Text = playing ? "" : "";
             _musicText.Text = _musicArtist.Length > 0 ? $"{_musicArtist} — {_musicTitle}" : _musicTitle;
-            _musicButton.Opacity = playing ? 1 : 0.7;
-            _musicButton.Visibility = Visibility.Visible;
+            _musicText.Opacity = playing ? 1 : 0.7;
+
+            if (_playButton != null && _playIcon != null)
+            {
+                // На кнопке — то, что она сделает: играет — «пауза», на паузе — «играть».
+                _playIcon.Data = playing ? PauseShape : PlayShape;
+                _playButton.ToolTip = playing ? L.T("Пауза") : L.T("Воспроизвести");
+                var c = info?.Controls;
+                SetEnabled(_prevButton, c?.IsPreviousEnabled ?? true);
+                SetEnabled(_playButton, c == null || c.IsPlayEnabled || c.IsPauseEnabled || c.IsPlayPauseToggleEnabled);
+                SetEnabled(_nextButton, c?.IsNextEnabled ?? true);
+            }
+            panel.Visibility = Visibility.Visible;
+            if (_musicCover != null) await UpdateCoverAsync(props, _musicCover);
         }
         catch
         {
-            _musicButton.Visibility = Visibility.Collapsed;
+            panel.Visibility = Visibility.Collapsed;
         }
+    }
+
+    private static void SetEnabled(Button? b, bool enabled)
+    {
+        if (b == null) return;
+        b.IsEnabled = enabled;
+        b.Opacity = enabled ? 1 : 0.35;
+    }
+
+    private string? _coverKey;
+
+    /// <summary>
+    /// Обложка трека. Грузится заново, только когда сменился трек. Плееры часто присылают название раньше
+    /// картинки — пока картинки нет, трек не считается «готовым», и следующее обновление её подхватит.
+    /// </summary>
+    private async Task UpdateCoverAsync(GlobalSystemMediaTransportControlsSessionMediaProperties? props, Border cover)
+    {
+        string key = $"{_musicArtist}|{_musicTitle}|{props?.AlbumTitle}";
+        if (key == _coverKey) return;
+        if (props?.Thumbnail == null)
+        {
+            cover.Visibility = Visibility.Collapsed;
+            return;
+        }
+        _coverKey = key;
+        ImageSource? image = null;
+        if (props?.Thumbnail is { } thumb)
+        {
+            try
+            {
+                using var ras = await thumb.OpenReadAsync();
+                using var stream = ras.AsStreamForRead();
+                var ms = new MemoryStream();
+                await stream.CopyToAsync(ms);
+                ms.Position = 0;
+                var bmp = new BitmapImage();
+                bmp.BeginInit();
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.DecodePixelWidth = 64;   // 18 px × запас на масштаб экрана
+                bmp.StreamSource = ms;
+                bmp.EndInit();
+                bmp.Freeze();
+                image = bmp;
+            }
+            catch { /* у трека нет обложки или плеер её не отдал */ }
+        }
+        if (key != _coverKey || cover != _musicCover) return;   // пока грузили, трек сменился
+        if (image == null)
+        {
+            _coverKey = null;   // не получилось — попробуем при следующем обновлении от плеера
+            cover.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var brush = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+        RenderOptions.SetBitmapScalingMode(brush, BitmapScalingMode.HighQuality);
+        cover.Background = brush;
+        cover.Visibility = Visibility.Visible;
     }
 
     private void ShowMusicMenu()
     {
         if (_musicButton == null) return;
+        // Кнопки уже есть в строке — меню нужно только для подробностей.
         ToggleMenu(_musicButton, () =>
         {
             var s = _session;

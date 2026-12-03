@@ -41,6 +41,9 @@ public partial class FinderWindow : Window
         Resources["Finder.CellHeight"] = X.IconSize + 66;
         ApplyColumnWidths();
         InitializeComponent();
+        PlaceToolbar();
+        Caption.StyleChanged += _ => PlaceToolbar();
+        Caption.Loaded += (_, _) => PlaceToolbar();
         RestorePlacement(cascade: !restorePlacement);
 
         // Режим "Прозрачный": окно без системной подложки (иначе Windows заливает прозрачное чёрным).
@@ -50,9 +53,9 @@ public partial class FinderWindow : Window
         {
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
-            SidebarBg.CornerRadius = new CornerRadius(8, 0, 0, 8);
-            ContentBg.CornerRadius = new CornerRadius(0, 8, 8, 0);
         }
+        ApplyCorners();
+        if (Layered) Root.SizeChanged += (_, _) => ApplyCorners();
 
         FileEntry.ShowExtensions = X.ShowExtensions;
         SidebarColumn.Width = new GridLength(Math.Clamp(X.SidebarWidth, 150, 360));
@@ -94,7 +97,7 @@ public partial class FinderWindow : Window
         StateChanged += (_, _) =>
         {
             Root.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
-            FrameBorder.CornerRadius = new CornerRadius(WindowState == WindowState.Maximized ? 0 : 8);
+            ApplyCorners();
             // WPF при смене состояния может вернуть системные кнопки — они просвечивали под поиском.
             var h = new WindowInteropHelper(this).Handle;
             if (h != IntPtr.Zero) Glass.HideSystemCaptionButtons(h);
@@ -176,9 +179,28 @@ public partial class FinderWindow : Window
         {
             FrameBorder.BorderBrush = look.BorderBrush;
             FrameBorder.BorderThickness = new Thickness(look.BorderWidth);
-            FrameBorder.CornerRadius = new CornerRadius(WindowState == WindowState.Maximized ? 0 : 8);
         }
         else FrameBorder.BorderThickness = new Thickness(0);
+    }
+
+    /// <summary>
+    /// Скругление своей рамки и подложек — точно по форме окна. Обычное окно скругляет сама Windows 11
+    /// (в Windows 10 и в развёрнутом виде оно квадратное — и рамка тогда квадратная, иначе торчат углы).
+    /// Прозрачное (layered) окно Windows не скругляет: его форму целиком задают наши подложки.
+    /// </summary>
+    private void ApplyCorners()
+    {
+        double r = WindowState == WindowState.Maximized ? 0
+            : Layered || Glass.SystemRoundsCorners ? Glass.SystemCornerRadius : 0;
+        FrameBorder.CornerRadius = new CornerRadius(r);
+        if (Layered)
+        {
+            SidebarBg.CornerRadius = new CornerRadius(r, 0, 0, r);
+            ContentBg.CornerRadius = new CornerRadius(0, r, r, 0);
+            // CornerRadius не обрезает вложенное (строка состояния, выделение и т. п.) — обрезаем всё окно.
+            var size = Root.RenderSize;
+            Root.Clip = r > 0 && size.Width > 0 ? new RectangleGeometry(new Rect(size), r, r) : null;
+        }
     }
 
     private (bool Hidden, bool FoldersFirst, IconStyle Style) _seen =
@@ -314,10 +336,8 @@ public partial class FinderWindow : Window
     private void Back_Click(object sender, RoutedEventArgs e) => GoBack();
     private void Forward_Click(object sender, RoutedEventArgs e) => GoForward();
 
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
-    private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
-    private void Maximize_Click(object sender, RoutedEventArgs e) =>
-        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    /// <summary>Кнопки окна в стиле Windows стоят справа сверху — панель инструментов уступает им место.</summary>
+    private void PlaceToolbar() => Toolbar.Margin = new Thickness(12, 0, 14 + Caption.ReservedRight, 0);
 
     // =====================================================================
     //  Загрузка папки

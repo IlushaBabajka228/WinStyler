@@ -68,15 +68,8 @@ public sealed class QuickLookWindow : Window
         });
 
         // ----- Шапка: закрыть · название · "Открыть" -----
-        var close = new Button
-        {
-            Style = (Style)FindResource("TrafficLight"), Background = new SolidColorBrush(Color.FromRgb(0xFF, 0x5F, 0x57)),
-            Content = "M3.75,3.75 L8.25,8.25 M8.25,3.75 L3.75,8.25", ToolTip = L.T("Закрыть (пробел)"),
-        };
-        close.Click += (_, _) => Close();
-        var lights = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
-        lights.Children.Add(close);
-        WindowChrome.SetIsHitTestVisibleInChrome(lights, true);
+        // Только «закрыть»: кружок слева (macOS) или крестик справа (Windows) — по настройке.
+        var caption = new CaptionButtons { ShowMinimize = false, ShowMaximize = false, MacMargin = new Thickness(16, 17, 0, 0) };
 
         _openButton = new Button { Content = L.T("Открыть"), Style = (Style)FindResource("MacButton"), Padding = new Thickness(12, 3, 12, 4), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
         WindowChrome.SetIsHitTestVisibleInChrome(_openButton, true);
@@ -107,10 +100,13 @@ public sealed class QuickLookWindow : Window
 
         var header = new Grid { Height = 46 };
         header.Children.Add(titles);
-        header.Children.Add(lights);
-        lights.HorizontalAlignment = HorizontalAlignment.Left;
+        header.Children.Add(caption);
         _openButton.HorizontalAlignment = HorizontalAlignment.Right;
         header.Children.Add(_openButton);
+        // Крестик в стиле Windows стоит справа — кнопка «Открыть» сдвигается левее.
+        void PlaceOpen() => _openButton.Margin = new Thickness(0, 0, 14 + caption.ReservedRight, 0);
+        caption.StyleChanged += _ => PlaceOpen();
+        caption.Loaded += (_, _) => PlaceOpen();
 
         var root = new DockPanel();
         DockPanel.SetDock(header, Dock.Top);

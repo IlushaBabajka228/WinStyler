@@ -56,23 +56,7 @@ public sealed class ActionEditor : Window
         var args = Row(panel, L.T("Параметры (необязательно)"), a.Arguments ?? "", 336);
 
         Caption(panel, L.T("Горячая клавиша — нажмите сочетание (Backspace — убрать)"));
-        var hotkey = StylePage.Field(a.Hotkey, 200);
-        var hk = Text(hotkey);
-        hk.IsReadOnly = true;
-        hk.IsReadOnlyCaretVisible = false;
-        hk.PreviewKeyDown += (_, e) =>
-        {
-            e.Handled = true;
-            var key = e.Key == Key.System ? e.SystemKey : e.Key;
-            if (key is Key.Back or Key.Delete) { hk.Text = ""; return; }
-            if (key == Key.Tab) return;
-            if (HotkeyService.Format(Keyboard.Modifiers, key) is string combo)
-            {
-                if (Keyboard.Modifiers == ModifierKeys.None || Keyboard.Modifiers == ModifierKeys.Shift)
-                    hk.Text = L.T("Нужен Ctrl, Alt или Win");
-                else hk.Text = combo;
-            }
-        };
+        var hotkey = HotkeyBox.Create(a.Hotkey, 200);
         hotkey.HorizontalAlignment = HorizontalAlignment.Left;
         panel.Children.Add(hotkey);
 
@@ -94,7 +78,7 @@ public sealed class ActionEditor : Window
             _a.Label = Text(label).Text.Trim();
             _a.Target = Text(target).Text.Trim();
             _a.Arguments = Text(args).Text.Trim().Length > 0 ? Text(args).Text.Trim() : null;
-            _a.Hotkey = HotkeyService.TryParse(hk.Text, out _, out _) ? hk.Text : "";
+            _a.Hotkey = HotkeyBox.Value(hotkey);
             _a.ShowInMenuBar = show.IsChecked == true;
             _ok = true;
             Close();

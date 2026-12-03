@@ -7,7 +7,7 @@ public enum ThemeMode { Auto, Light, Dark }
 public enum AccentColor { Blue, Purple, Pink, Red, Orange, Yellow, Green, Graphite }
 public enum IconStyle { MacOS, Windows }
 public enum IconTone { Auto, Light, Dark }
-public enum DockPosition { Left, Bottom, Right }
+public enum DockPosition { Left, Bottom, Right, Top }
 
 /// <summary>Чем залит фон панели (Dock, строки меню, Проводника).</summary>
 public enum SurfaceMode { Default, Glass, Solid, Gradient, Image, Wallpaper, Transparent }
@@ -101,6 +101,8 @@ public sealed class AppearanceSettings
 
     public IconStyle IconStyle { get; set; } = IconStyle.MacOS;
     public IconTone IconTone { get; set; } = IconTone.Auto;
+    /// <summary>Кнопки окон WinStyler: mac — цветные кружки слева, windows — как в Windows, справа.</summary>
+    public string WindowButtons { get; set; } = "mac";
 }
 
 /// <summary>Своё меню «Пуск» и поиск в стиле Spotlight.</summary>
@@ -131,6 +133,12 @@ public sealed class StartSettings
 
     public bool SpotlightEnabled { get; set; } = true;
     public string SpotlightHotkey { get; set; } = "Alt+Space";
+    /// <summary>Углы окна поиска: none — прямые, small — чуть скруглённые, normal — как у окон Windows, large — сильно, pill — капсула.</summary>
+    public string SpotlightCorners { get; set; } = "normal";
+    /// <summary>Рамка окна поиска: system — тонкая как у окон, none — без рамки, accent — цветная.</summary>
+    public string SpotlightBorder { get; set; } = "system";
+    /// <summary>Прозрачность окна поиска: 0 — плотное, 1 — почти прозрачное (по умолчанию — как раньше, полупрозрачное стекло).</summary>
+    public double SpotlightTransparency { get; set; } = 0.35;
 
     /// <summary>Искать файлы через индекс Windows.</summary>
     public bool SearchFiles { get; set; } = true;
@@ -165,6 +173,10 @@ public sealed class DockSettings
     public double Magnification { get; set; } = 0.6;
     public double MagnifyRange { get; set; } = 3;
     public DockPosition Position { get; set; } = DockPosition.Bottom;
+    /// <summary>Где Dock стоит вдоль своего края: 0 — в начале (слева / сверху), 0,5 — по центру, 1 — в конце.</summary>
+    public double AlongEdge { get; set; } = 0.5;
+    /// <summary>Насколько Dock отодвинут от края: 0 — у самого края, 1 — у противоположного края экрана.</summary>
+    public double FromEdge { get; set; }
     public bool AutoHide { get; set; }
     /// <summary>Через сколько секунд после ухода курсора Dock прячется (при автоскрытии).</summary>
     public double AutoHideDelay { get; set; } = 1.0;
@@ -190,6 +202,12 @@ public sealed class MenuBarSettings
     public bool Enabled { get; set; } = true;
     /// <summary>Строка меню спрятана и выезжает, когда курсор касается верхнего края экрана.</summary>
     public bool AutoHide { get; set; }
+    /// <summary>Как выезжает спрятанная строка: hover — от верхнего края, hotkey — по сочетанию клавиш, both — и так, и так.</summary>
+    public string RevealMode { get; set; } = "hover";
+    /// <summary>Сочетание, которое показывает и прячет строку меню (при автоскрытии).</summary>
+    public string RevealHotkey { get; set; } = "Ctrl+Alt+B";
+    /// <summary>У какого края экрана строка меню (по умолчанию — сверху, как в macOS).</summary>
+    public DockPosition Position { get; set; } = DockPosition.Top;
     /// <summary>Часы в 12-часовом формате (1:05 PM) вместо 24-часового (13:05).</summary>
     public bool Clock12h { get; set; }
     public bool ShowAppName { get; set; } = true;
@@ -206,6 +224,10 @@ public sealed class MenuBarSettings
 
     // ----- Виджеты -----
     public bool WidgetNowPlaying { get; set; } = true;
+    /// <summary>Кнопки «назад / пауза / вперёд» прямо в строке меню.</summary>
+    public bool NowPlayingButtons { get; set; } = true;
+    /// <summary>Обложка трека (из Spotify, браузера, плеера).</summary>
+    public bool NowPlayingCover { get; set; } = true;
     public bool WidgetCpu { get; set; }
     public bool WidgetRam { get; set; }
     public bool WidgetNetSpeed { get; set; }

@@ -80,6 +80,9 @@ public sealed class CardBuilder
         return sp;
     }
 
+    /// <summary>Строка с подписью слева и своим элементом справа.</summary>
+    public CardBuilder Row(string label, FrameworkElement right, string? hint = null) => AddRow(label, hint, right);
+
     private CardBuilder AddRow(string label, string? hint, FrameworkElement right)
     {
         var dp = new DockPanel();

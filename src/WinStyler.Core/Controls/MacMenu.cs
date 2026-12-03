@@ -1,4 +1,7 @@
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -8,6 +11,7 @@ using System.Windows.Threading;
 using WinStyler.Core.Interop;
 using WinStyler.Core.Settings;
 using WinStyler.Core.Theming;
+using DockPosition = WinStyler.Core.Settings.DockPosition;
 
 namespace WinStyler.Core.Controls;
 
@@ -78,7 +82,7 @@ public sealed class MacMenu : Window
         {
             Action = action,
             Enabled = enabled && action != null,
-            Box = new Border(),
+            Box = new RowBox { Text = text },
             Texts = Array.Empty<TextBlock>(),
         };
 
@@ -110,6 +114,7 @@ public sealed class MacMenu : Window
         row.Box.MouseLeave += (_, _) => { if (_highlight == index) Highlight(-1); };
         row.Box.MouseLeftButtonUp += (_, _) => Invoke(index);
         row.Box.MouseRightButtonUp += (_, _) => Invoke(index);
+        ((RowBox)row.Box).Press = () => { if (row.Enabled) Invoke(index); };
 
         _rows.Add(row);
         _panel.Children.Add(row.Box);
@@ -154,12 +159,37 @@ public sealed class MacMenu : Window
         ShowAt(anchor, alignRight ? r.Right - size.Width : r.Left - 4, r.Bottom + gap);
     }
 
+    /// <summary>
+    /// Из кнопки строки меню, у какого бы края экрана строка ни стояла: меню открывается внутрь экрана
+    /// и выровнено по началу кнопки (сверху / снизу — по левому краю, слева / справа — по верхнему).
+    /// </summary>
+    public void ShowFromBar(FrameworkElement anchor, DockPosition edge, double gap = 3)
+    {
+        var r = ScreenRect(anchor);
+        var size = Measure();
+        switch (edge)
+        {
+            case DockPosition.Bottom: ShowAt(anchor, r.Left - 4, r.Top - gap - size.Height); break;
+            case DockPosition.Left: ShowAt(anchor, r.Right + gap, r.Top - 4); break;
+            case DockPosition.Right: ShowAt(anchor, r.Left - gap - size.Width, r.Top - 4); break;
+            default: ShowAt(anchor, r.Left - 4, r.Bottom + gap); break;
+        }
+    }
+
     /// <summary>Над элементом, по центру (иконка в Dock снизу).</summary>
     public void ShowAbove(FrameworkElement anchor, double gap = 10)
     {
         var r = ScreenRect(anchor);
         var size = Measure();
         ShowAt(anchor, r.Left + r.Width / 2 - size.Width / 2, r.Top - gap - size.Height);
+    }
+
+    /// <summary>Под элементом, по центру (иконка в Dock сверху).</summary>
+    public void ShowUnder(FrameworkElement anchor, double gap = 10)
+    {
+        var r = ScreenRect(anchor);
+        var size = Measure();
+        ShowAt(anchor, r.Left + r.Width / 2 - size.Width / 2, r.Bottom + gap);
     }
 
     /// <summary>Сбоку от элемента (Dock слева/справа).</summary>
@@ -327,5 +357,26 @@ public sealed class MacMenu : Window
         _closed = true;
         _watcher?.Dispose();
         OpenCount = Math.Max(0, OpenCount - 1);
+    }
+
+    // ----- Доступность: пункт меню виден экранному диктору и UI Automation как настоящий пункт меню -----
+
+    private sealed class RowBox : Border
+    {
+        public string Text = "";
+        public Action? Press;
+        protected override AutomationPeer OnCreateAutomationPeer() => new RowPeer(this);
+    }
+
+    private sealed class RowPeer : FrameworkElementAutomationPeer, IInvokeProvider
+    {
+        private readonly RowBox _box;
+        public RowPeer(RowBox box) : base(box) => _box = box;
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.MenuItem;
+        protected override string GetClassNameCore() => "MacMenuItem";
+        protected override string GetNameCore() => _box.Text;
+        protected override bool IsEnabledCore() => _box.Opacity > 0.5;
+        public override object? GetPattern(PatternInterface p) => p == PatternInterface.Invoke ? this : base.GetPattern(p);
+        public void Invoke() => _box.Dispatcher.BeginInvoke(() => _box.Press?.Invoke());
     }
 }

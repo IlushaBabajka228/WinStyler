@@ -126,11 +126,7 @@ public static class FinderIcons
     public const int LargePx = 160;
     public const int SmallPx = 48;
 
-    private static readonly HashSet<string> ThumbExt = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tif", ".tiff", ".webp", ".heic", ".heif", ".avif", ".ico",
-        ".mp4", ".mov", ".mkv", ".avi", ".wmv", ".webm", ".m4v", ".pdf", ".psd", ".svg",
-    };
+    private static IReadOnlySet<string> ThumbExt => IconLoader.ThumbnailExtensions;
 
     /// <summary>У этих файлов своя иконка у каждого (программы, ярлыки) — по расширению не кэшируем.</summary>
     private static readonly HashSet<string> OwnIconExt = new(StringComparer.OrdinalIgnoreCase)
@@ -166,7 +162,8 @@ public static class FinderIcons
             job = Places.GlyphFor(e.Path) != null
                 ? new Job($"{e.Path}|{px}", e.Path, p => IconLoader.Load(p, px))
                 : new Job($"folder|{px}", e.Path, p => IconLoader.Load(p, px));
-        else if (large && ThumbExt.Contains(ext))
+        // Картинки — миниатюрой и в списке: их значок часто «лист бумаги» с логотипом просмотрщика.
+        else if (ThumbExt.Contains(ext) && (large || IconLoader.PictureExtensions.Contains(ext)))
             job = new Job($"thumb:{e.Path}|{e.Modified.Ticks}|{px}", e.Path, p => IconLoader.LoadThumbnail(p, px));
         else if (OwnIconExt.Contains(ext) || string.IsNullOrEmpty(ext))
             job = new Job($"{e.Path}|{px}", e.Path, p => IconLoader.Load(p, px));

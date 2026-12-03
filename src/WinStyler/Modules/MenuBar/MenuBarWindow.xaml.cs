@@ -17,12 +17,25 @@ using WinStyler.Core.Localization;
 
 namespace WinStyler.Modules.MenuBar;
 
-/// <summary>Строка меню сверху экрана, как в macOS.</summary>
+/// <summary>Строка меню, как в macOS: по умолчанию сверху, но её можно поставить к любому краю экрана.</summary>
 public partial class MenuBarWindow : Window
 {
+    /// <summary>Высота строки сверху / снизу.</summary>
     public const double BarHeight = 28;
 
+    /// <summary>Ширина строки слева / справа: в ней столбиком стоят часы, аккумулятор и т.п.</summary>
+    public const double SideWidth = 46;
+
     private static MenuBarSettings M => SettingsStore.Current.MenuBar;
+
+    /// <summary>У какого края экрана строка.</summary>
+    private static DockPosition Edge => M.Position;
+
+    /// <summary>Строка стоит слева или справа (кнопки — столбиком).</summary>
+    public static bool IsVertical => Edge is DockPosition.Left or DockPosition.Right;
+
+    /// <summary>Толщина строки поперёк края.</summary>
+    public static double BarThickness => IsVertical ? SideWidth : BarHeight;
 
     private readonly AppBar _appBar = new();
     private readonly DispatcherTimer _clockTimer = new();
@@ -110,7 +123,11 @@ public partial class MenuBarWindow : Window
             handled = true;
             return new IntPtr(3 /* MA_NOACTIVATE */);
         }
-        if (_appBar.IsCallback(msg) && wParam.ToInt32() == AppBar.ABN_POSCHANGED) _appBar.Reposition();
+        if (_appBar.IsCallback(msg) && wParam.ToInt32() == AppBar.ABN_POSCHANGED)
+        {
+            _appBar.Reposition();
+            Dispatcher.BeginInvoke(Position);   // могла сдвинуться панель задач Windows
+        }
         // Windows сама сообщает об открытии/закрытии полноэкранного окна — реагируем сразу.
         if (_appBar.IsCallback(msg) && wParam.ToInt32() == AppBar.ABN_FULLSCREENAPP) Dispatcher.BeginInvoke(WindowWatcher.RefreshFullscreen);
         return IntPtr.Zero;
@@ -141,6 +158,7 @@ public partial class MenuBarWindow : Window
         }
 
         if (!IsVisible) Show();
+        ApplyOrientation();
         ApplyGlass();
         Position();
 
@@ -165,6 +183,55 @@ public partial class MenuBarWindow : Window
 
     private static Visibility Vis(bool v) => v ? Visibility.Visible : Visibility.Collapsed;
 
+    // ----- Раскладка: строка (сверху / снизу) или столбик (слева / справа) -----
+
+    private bool? _builtVertical;
+
+    /// <summary>
+    /// Слева и справа кнопки встают столбиком: логотип и программа — сверху, значки и часы — снизу.
+    /// Длинные надписи (название программы, музыка, цифры виджетов) поворачиваются вдоль строки,
+    /// короткие (часы, аккумулятор, раскладка) стоят прямо, в несколько строк.
+    /// </summary>
+    private void ApplyOrientation()
+    {
+        bool v = IsVertical;
+        if (_builtVertical == v) return;
+        _builtVertical = v;
+        var o = v ? Orientation.Vertical : Orientation.Horizontal;
+        BarPanel.Margin = v ? new Thickness(0, 8, 0, 8) : new Thickness(8, 0, 8, 0);
+        DockPanel.SetDock(StartGroup, v ? Dock.Top : Dock.Left);
+        DockPanel.SetDock(EndGroup, v ? Dock.Bottom : Dock.Right);
+        StartGroup.Orientation = EndGroup.Orientation = ActionsPanel.Orientation = WidgetsPanel.Orientation = o;
+
+        AppNameBox.IsSideways = v;
+        BatteryPanel.Orientation = o;
+        BatteryText.Margin = v ? new Thickness(0, 0, 0, 3) : new Thickness(0, 0, 5, 0);
+        ClockText.TextAlignment = v ? TextAlignment.Center : TextAlignment.Right;
+        if (v) ClockText.FontSize = 12;
+        else ClockText.ClearValue(TextBlock.FontSizeProperty);
+        foreach (var b in new[] { LogoButton, AppNameButton, AppsButton, LayoutButton, BluetoothButton, NetworkButton, VolumeButton, BatteryButton, ClockButton })
+            Orient(b);
+        _widgetKey = "";   // виджеты пересоберутся под новую раскладку
+        UpdateClock();
+    }
+
+
+    // Исходные (горизонтальные) отступы кнопок: из них считаются вертикальные.
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Button, object> _hPadding = new();
+
+    /// <summary>
+    /// Стиль и отступы кнопки под текущую раскладку (отступы по бокам становятся отступами сверху и снизу).
+    /// <paramref name="horizontal"/> — новые «горизонтальные» отступы, если кнопке их поменяли.
+    /// </summary>
+    private void Orient(Button b, Thickness? horizontal = null)
+    {
+        if (horizontal is Thickness given) _hPadding.AddOrUpdate(b, given);
+        var h = (Thickness)_hPadding.GetValue(b, x => x.Padding);
+        bool v = IsVertical;
+        b.Style = (Style)FindResource(v ? "MenuBarItemV" : "MenuBarItem");
+        b.Padding = v ? new Thickness(0, Math.Max(4, Math.Round(h.Left * 0.6)), 0, Math.Max(4, Math.Round(h.Right * 0.6))) : h;
+    }
+
     private void ApplyGlass()
     {
         var look = SurfacePainter.Paint(M.Style, ThemeManager.BarTint, ThemeManager.BarAlpha);
@@ -173,12 +240,12 @@ public partial class MenuBarWindow : Window
         if (look.BorderBrush != null)
         {
             Bar.BorderBrush = look.BorderBrush;
-            Bar.BorderThickness = new Thickness(0, 0, 0, look.BorderWidth);
+            Bar.BorderThickness = InnerSide(look.BorderWidth);
         }
         else
         {
             Bar.SetResourceReference(Border.BorderBrushProperty, "Glass.Separator");
-            Bar.BorderThickness = new Thickness(0, 0, 0, 1);
+            Bar.BorderThickness = InnerSide(1);
         }
         SurfacePainter.ApplyText(this, look.TextColor);
         SurfacePainter.ApplyFont(this, M.Style, 13.5);
@@ -189,82 +256,224 @@ public partial class MenuBarWindow : Window
         }
     }
 
+    /// <summary>Линия только со стороны экрана (у строки сверху — снизу и т.д.).</summary>
+    private static Thickness InnerSide(double w) => Edge switch
+    {
+        DockPosition.Bottom => new Thickness(0, w, 0, 0),
+        DockPosition.Left => new Thickness(0, 0, w, 0),
+        DockPosition.Right => new Thickness(w, 0, 0, 0),
+        _ => new Thickness(0, 0, 0, w),
+    };
+
     private void Position()
     {
-        Left = 0;
-        Top = AutoHiding ? -(1 - _shown) * BarHeight : 0;
-        Width = SystemParameters.PrimaryScreenWidth;
-        Height = BarHeight;
+        Place(AutoHiding ? HiddenAmount() : 0);
         if (_hwnd != IntPtr.Zero && M.Enabled)
         {
-            // Спрятанная строка меню место сверху не занимает — окна разворачиваются до самого края.
+            // Спрятанная строка меню место у края не занимает — окна разворачиваются до самого края.
             if (M.AutoHide) _appBar.Remove();
             else
             {
                 var dpi = VisualTreeHelper.GetDpi(this);
-                _appBar.Set(_hwnd, AppBar.ABE_TOP, (int)Math.Ceiling(BarHeight * dpi.DpiScaleY));
+                uint edge = Edge switch
+                {
+                    DockPosition.Bottom => AppBar.ABE_BOTTOM,
+                    DockPosition.Left => AppBar.ABE_LEFT,
+                    DockPosition.Right => AppBar.ABE_RIGHT,
+                    _ => AppBar.ABE_TOP,
+                };
+                _appBar.Set(_hwnd, edge, (int)Math.Ceiling(BarThickness * (IsVertical ? dpi.DpiScaleX : dpi.DpiScaleY)));
             }
         }
     }
+
+    /// <summary>
+    /// Прямоугольник (DIP), у края которого стоит строка: основной экран, а если строка не прячется —
+    /// без видимой панели задач Windows (иначе строка снизу или сбоку залезла бы на неё).
+    /// </summary>
+    private Rect BaseRect()
+    {
+        var r = NativeMethods.PrimaryMonitorRect();
+        if (!AutoHiding) r = WithoutTaskbar(r);
+        var dpi = VisualTreeHelper.GetDpi(this);
+        return new Rect(r.Left / dpi.DpiScaleX, r.Top / dpi.DpiScaleY, (r.Right - r.Left) / dpi.DpiScaleX, (r.Bottom - r.Top) / dpi.DpiScaleY);
+    }
+
+    private static NativeMethods.RECT WithoutTaskbar(NativeMethods.RECT r)
+    {
+        if (SettingsStore.Current.Windows.ReplaceTaskbar) return r;   // свою панель задач Windows мы прячем
+        var tray = NativeMethods.FindWindow("Shell_TrayWnd", null);
+        if (tray == IntPtr.Zero || !NativeMethods.IsWindowVisible(tray) || TaskbarService.IsAutoHide()
+            || !NativeMethods.GetWindowRect(tray, out var t)) return r;
+        if (t.Right <= r.Left || t.Left >= r.Right || t.Bottom <= r.Top || t.Top >= r.Bottom) return r;
+        if (t.Right - t.Left >= t.Bottom - t.Top)
+        {
+            if (t.Top <= r.Top) r.Top = Math.Min(r.Bottom, t.Bottom);
+            else r.Bottom = Math.Max(r.Top, t.Top);
+        }
+        else
+        {
+            if (t.Left <= r.Left) r.Left = Math.Min(r.Right, t.Right);
+            else r.Right = Math.Max(r.Left, t.Left);
+        }
+        return r;
+    }
+
+    /// <summary>Поставить строку у её края; <paramref name="hidden"/> — на сколько DIP она уехала за край.</summary>
+    private void Place(double hidden)
+    {
+        var b = BaseRect();
+        double t = BarThickness;
+        // Целые DIP: дробный сдвиг Windows всё равно округлит, а лишний SetWindowPos — лишняя перерисовка стекла.
+        hidden = Math.Round(Math.Clamp(hidden, 0, t));
+        double x = b.Left, y = b.Top, w = b.Width, h = b.Height;
+        switch (Edge)
+        {
+            case DockPosition.Bottom: y = b.Bottom - t + hidden; h = t; break;
+            case DockPosition.Left: x = b.Left - hidden; w = t; break;
+            case DockPosition.Right: x = b.Right - t + hidden; w = t; break;
+            default: y = b.Top - hidden; h = t; break;
+        }
+        if (Width != w) Width = w;
+        if (Height != h) Height = h;
+        if (Left != x) Left = x;
+        if (Top != y) Top = y;
+    }
+
+    /// <summary>На сколько строка уехала за край при текущем <see cref="_shown"/>.</summary>
+    private double HiddenAmount() => (1 - (1 - Math.Pow(1 - _shown, 3))) * BarThickness;
 
     private void UpdateVisibility()
     {
         if (!M.Enabled) return;
         bool revealInFs = SettingsStore.Current.Dock.RevealInFullscreen;
-        if (WindowWatcher.FullscreenActive && !_wasFullscreen)
+        if (WindowWatcher.FullscreenActive && !_wasFullscreen) _pinned = false;   // игра началась — строку не держим
+        if (!AutoHiding) _pinned = _hoverSuppressed = false;
+        if (WindowWatcher.FullscreenActive && !_wasFullscreen && !NeedBar())
         {
-            // В полноэкранный режим строка меню уходит сразу, без анимации.
+            // В полноэкранный режим строка меню уходит сразу, без анимации
+            // (но не из-под курсора и не с открытым меню — иначе она «подпрыгивает»).
             _shown = 0;
-            _keepUntil = DateTime.MinValue;
-            Top = -BarHeight;
+            _keepUntil = 0;
+            Place(BarThickness);
         }
         _wasFullscreen = WindowWatcher.FullscreenActive;
         var v = WindowWatcher.FullscreenActive && !revealInFs ? Visibility.Hidden : Visibility.Visible;
         if (Visibility != v) Visibility = v;
         if (AutoHiding) { _autoHideTimer.Start(); AutoHideTick(); }
-        else if (_shown < 1 || Top != 0) { _shown = 1; Top = 0; _autoHideTimer.Stop(); }
+        else { _shown = 1; Place(0); _autoHideTimer.Stop(); SetAnimating(false); }
     }
 
     // ----- Автоскрытие -----
 
-    private readonly DispatcherTimer _autoHideTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
-    private double _shown = 1;            // 1 — строка видна, 0 — уехала за верхний край
-    private DateTime _keepUntil;
-    private DateTime _lastTick;
+    // Только проверка курсора (дёшево); Render — чтобы фоновые дела не задерживали её на сотни миллисекунд.
+    private readonly DispatcherTimer _autoHideTimer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
+    private double _shown = 1;            // 1 — строка видна, 0 — уехала за край
+    private double _keepUntil;            // секунды по _clock: до этого момента строка держится
+    private double _lastTick = -1;
     private bool _wasFullscreen;
 
     private static bool AutoHiding => M.AutoHide || (WindowWatcher.FullscreenActive && SettingsStore.Current.Dock.RevealInFullscreen);
 
+    /// <summary>
+    /// Строка нужна: открыто меню или панель, курсор у верхнего края экрана или над её видимой частью.
+    /// Держится, пока видна хоть частично: если она начала уезжать, а курсор вернулся на неё, — выезжает обратно,
+    /// а не уходит целиком (раньше удержание работало, только пока она выехала больше чем на 60%).
+    /// </summary>
+    private bool NeedBar()
+    {
+        if (_flyout != null || MacMenu.OpenCount > 0 || _pinned) return true;
+        if (M.RevealMode == "hotkey") return false;   // только по сочетанию клавиш
+        bool over = CursorOverBar();
+        // Спрятали сочетанием, а курсор ещё на строке — не выезжаем снова, пока он не уйдёт.
+        if (_hoverSuppressed)
+        {
+            if (!over) _hoverSuppressed = false;
+            return false;
+        }
+        return over;
+    }
+
+    private bool CursorOverBar()
+    {
+        if (!NativeMethods.GetCursorPos(out var cp)) return false;
+        var m = NativeMethods.PrimaryMonitorRect();
+        if (cp.X < m.Left || cp.X >= m.Right || cp.Y < m.Top || cp.Y >= m.Bottom) return false;
+        bool atEdge = Edge switch
+        {
+            DockPosition.Bottom => cp.Y >= m.Bottom - 2,
+            DockPosition.Left => cp.X <= m.Left + 1,
+            DockPosition.Right => cp.X >= m.Right - 2,
+            _ => cp.Y <= m.Top + 1,
+        };
+        if (atEdge) return true;
+        // Курсор над видимой частью строки (с небольшим запасом) — держим её.
+        if (_shown <= 0 || _hwnd == IntPtr.Zero || !NativeMethods.GetWindowRect(_hwnd, out var r)) return false;
+        int pad = (int)Math.Round(6 * VisualTreeHelper.GetDpi(this).DpiScaleX);
+        return cp.X >= Math.Max(m.Left, r.Left - pad) && cp.X < Math.Min(m.Right, r.Right + pad)
+            && cp.Y >= Math.Max(m.Top, r.Top - pad) && cp.Y < Math.Min(m.Bottom, r.Bottom + pad);
+    }
+
+    /// <summary>Строку показали сочетанием клавиш — она держится, пока его не нажмут снова.</summary>
+    private bool _pinned;
+    private bool _hoverSuppressed;
+
+    /// <summary>Сочетание клавиш: спрятанная строка выезжает и остаётся, повторное нажатие — уезжает.</summary>
+    public void ToggleByHotkey()
+    {
+        if (!M.Enabled || !AutoHiding) return;
+        if (_pinned || _shown > 0.5)
+        {
+            _pinned = false;
+            _keepUntil = 0;
+            _hoverSuppressed = CursorOverBar();
+            CloseFlyout();
+        }
+        else _pinned = true;
+        _autoHideTimer.Start();
+        AutoHideTick();
+    }
+
+    /// <summary>
+    /// Автоскрытие. Курсор проверяется лёгким таймером, а сама анимация идёт по кадрам отрисовки
+    /// (<see cref="CompositionTarget.Rendering"/>), как у Dock: таймер низкого приоритета приходил
+    /// раз в 100–300 мс, и строка выезжала рывками.
+    /// </summary>
     private void AutoHideTick()
     {
-        var now = DateTime.Now;
-        double dt = _lastTick == default ? 0.016 : Math.Clamp((now - _lastTick).TotalSeconds, 0, 0.1);
+        double now = _clock.Elapsed.TotalSeconds;
+        double dt = _lastTick < 0 ? 0.016 : Math.Clamp(now - _lastTick, 0, 0.025);
         _lastTick = now;
         if (!M.Enabled || !AutoHiding)
         {
             _autoHideTimer.Stop();
-            if (_shown != 1) { _shown = 1; Top = 0; }
+            SetAnimating(false);
+            if (_shown != 1) { _shown = 1; Place(0); }
             return;
         }
-        bool need = _flyout != null || MacMenu.OpenCount > 0;
-        if (!need && NativeMethods.GetCursorPos(out var cp))
-        {
-            var screen = NativeMethods.PrimaryMonitorRect();
-            double scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
-            bool inX = cp.X >= screen.Left && cp.X < screen.Right;
-            // Выезжает от самого края, а уже выехавшая держится, пока курсор над ней.
-            need = inX && (cp.Y <= screen.Top + 1 || (_shown > 0.6 && cp.Y <= screen.Top + (BarHeight + 6) * scale));
-        }
-        if (need) _keepUntil = now.AddMilliseconds(450);
-        double target = now < _keepUntil ? 1 : 0;
+        if (NeedBar()) _keepUntil = now + 0.45;
+        bool show = now < _keepUntil;
         double was = _shown;
-        _shown = target > _shown ? Math.Min(1, _shown + dt * 7) : Math.Max(0, _shown - dt * 5);
-        double eased = 1 - Math.Pow(1 - _shown, 3);
-        double top = -(1 - eased) * BarHeight;
-        if (Math.Abs(Top - top) > 0.01) Top = top;
+        _shown = show ? Math.Min(1, _shown + dt * 5.5) : Math.Max(0, _shown - dt * 4.5);
+        Place(HiddenAmount());
         if (was == 0 && _shown > 0 && _hwnd != IntPtr.Zero)
             NativeMethods.SetWindowPos(_hwnd, new IntPtr(-1), 0, 0, 0, 0, NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+        // Кадры отрисовки нужны только пока строка едет; стоит — хватает таймера.
+        SetAnimating(show ? _shown < 1 : _shown > 0);
     }
+
+    private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+    private bool _animating;
+
+    private void SetAnimating(bool on)
+    {
+        if (on == _animating) return;
+        _animating = on;
+        if (on) CompositionTarget.Rendering += OnRenderFrame;
+        else CompositionTarget.Rendering -= OnRenderFrame;
+    }
+
+    private void OnRenderFrame(object? sender, EventArgs e) => AutoHideTick();
 
     private async Task CheckBluetoothAsync()
     {
@@ -286,8 +495,18 @@ public partial class MenuBarWindow : Window
         var parts = new List<string>();
         if (M.ClockShowWeekday) parts.Add(culture.TextInfo.ToTitleCase(now.ToString("ddd", culture)));
         if (M.ClockShowDate) parts.Add(now.ToString("d MMM", culture));
-        parts.Add(Shell.FormatTime(now, M.ClockShowSeconds));
-        ClockText.Text = string.Join("  ", parts);
+        if (IsVertical)
+        {
+            // В узкой строке — столбиком: день, дата, часы:минуты, секунды / AM-PM отдельной строкой.
+            parts.Add(Shell.FormatTime(now));
+            if (M.ClockShowSeconds) parts.Add(now.ToString(":ss", CultureInfo.InvariantCulture));
+            ClockText.Text = string.Join("\n", parts).Replace(" AM", "\nAM").Replace(" PM", "\nPM");
+        }
+        else
+        {
+            parts.Add(Shell.FormatTime(now, M.ClockShowSeconds));
+            ClockText.Text = string.Join("  ", parts);
+        }
 
         // Следующий тик — ровно в начале следующей секунды.
         _clockTimer.Interval = TimeSpan.FromMilliseconds(1000 - now.Millisecond + 5);
@@ -407,15 +626,39 @@ public partial class MenuBarWindow : Window
     }
 
     private void ToggleFlyout(Button anchor, Func<FlyoutWindow> create) =>
-        TogglePopup(anchor, create, w =>
+        TogglePopup(anchor, create, w => ShowFlyout((FlyoutWindow)w, anchor));
+
+    /// <summary>
+    /// Панель — со стороны экрана, вплотную к строке. Сверху / снизу — правым краем к кнопке (как в macOS),
+    /// слева / справа — на уровне кнопки: у кнопок в нижней половине панель растёт вверх.
+    /// </summary>
+    private void ShowFlyout(FlyoutWindow f, Button anchor)
+    {
+        var r = MacMenu.ScreenRect(anchor);
+        var b = BaseRect();
+        double t = BarThickness, gap = 5;
+        bool lowHalf = r.Top + r.Height / 2 > b.Top + b.Height / 2;
+        switch (Edge)
         {
-            var bottomRight = anchor.TranslatePoint(new Point(anchor.ActualWidth, anchor.ActualHeight), this);
-            double right = Math.Max(bottomRight.X + 4, 330);
-            ((FlyoutWindow)w).ShowAt(Math.Min(right, ActualWidth - 6), BarHeight + 5);
-        });
+            case DockPosition.Bottom:
+                f.ShowFrom(right: Math.Max(r.Right + 4, b.Left + 330), bottom: b.Bottom - t - gap, slide: new Vector(0, 6));
+                break;
+            case DockPosition.Left:
+                if (lowHalf) f.ShowFrom(left: b.Left + t + gap, bottom: r.Bottom + 4, slide: new Vector(-6, 0));
+                else f.ShowFrom(left: b.Left + t + gap, top: r.Top - 4, slide: new Vector(-6, 0));
+                break;
+            case DockPosition.Right:
+                if (lowHalf) f.ShowFrom(right: b.Right - t - gap, bottom: r.Bottom + 4, slide: new Vector(6, 0));
+                else f.ShowFrom(right: b.Right - t - gap, top: r.Top - 4, slide: new Vector(6, 0));
+                break;
+            default:
+                f.ShowFrom(right: Math.Max(r.Right + 4, b.Left + 330), top: b.Top + t + gap);
+                break;
+        }
+    }
 
     private void ToggleMenu(Button anchor, Func<MacMenu> create) =>
-        TogglePopup(anchor, create, w => ((MacMenu)w).ShowBelow(anchor, 3));
+        TogglePopup(anchor, create, w => ((MacMenu)w).ShowFromBar(anchor, Edge, 3));
 
     private void CloseFlyout()
     {
