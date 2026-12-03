@@ -4,7 +4,7 @@
 
 WinStyler hides the Windows taskbar and gives you a glassy Dock with springy animations, a menu bar with widgets, its own Finder-like file manager, a Spotlight-style search and a redesigned Start menu. Free, no admin rights, no .NET install needed.
 
-[⬇️ Download the latest release](https://github.com/IlushaBabajka228/WinStyler/releases/latest) · [🇷🇺 Описание на русском](#-по-русски)
+[⬇️ Download the latest release](https://github.com/IlushaBabajka228/WinStyler/releases/latest) · [Описание на русском](#по-русски)
 
 ---
 
@@ -103,7 +103,7 @@ Made with WPF and .NET 8.
 
 ---
 
-## 🇷🇺 По-русски
+## По-русски
 
 **Dock, строка меню, Finder, «Пуск» и Spotlight в стиле macOS для Windows 10/11.**
 
