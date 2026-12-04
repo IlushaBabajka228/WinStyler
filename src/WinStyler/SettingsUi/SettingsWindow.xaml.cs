@@ -49,10 +49,17 @@ public partial class SettingsWindow : Window
         StateChanged += (_, _) => Root.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
     }
 
+    private (bool Dark, bool Glass)? _frame;
+
     private void ApplyFrame()
     {
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd == IntPtr.Zero) return;
+        // Любой клик по настройке вызывает Changed; повторная установка того же стекла
+        // заставляет DWM перерисовать фон — боковая панель «мигала». Ставим только при смене.
+        var key = (ThemeManager.IsDark, S.Appearance.Glass);
+        if (_frame == key) return;
+        _frame = key;
         Glass.PrepareTransparent(this);
         Glass.HideSystemCaptionButtons(hwnd);
         Glass.SetDarkFrame(hwnd, ThemeManager.IsDark);
@@ -157,7 +164,7 @@ public partial class SettingsWindow : Window
                     (L.T("Увеличение"), new[] { L.T("Выкл."), L.T("Мелкое"), L.T("Крупное") }, () => d.Magnification, v => d.Magnification = v))
                 .Picker(L.T("Положение на экране"), new[] { (L.T("Снизу"), DockPosition.Bottom), (L.T("Сверху"), DockPosition.Top), (L.T("Слева"), DockPosition.Left), (L.T("Справа"), DockPosition.Right) },
                     () => d.Position, v => d.Position = v)
-                .Slider(L.T("Место вдоль края"), new[] { L.T("Левее / выше"), L.T("Правее / ниже") }, () => d.AlongEdge, v => d.AlongEdge = Snap(v))
+                .CenteredSlider(L.T("Место вдоль края"), new[] { L.T("Левее / выше"), L.T("Правее / ниже") }, L.T("По центру"), () => d.AlongEdge, v => d.AlongEdge = Snap(v))
                 .Slider(L.T("Отступ от края"), new[] { L.T("У края"), L.T("Через весь экран") }, () => d.FromEdge, v => d.FromEdge = v)
                 .Toggle(L.T("Автоматически показывать и скрывать Dock"), () => d.AutoHide, v => d.AutoHide = v)
                 .Picker(L.T("Задержка перед скрытием"),

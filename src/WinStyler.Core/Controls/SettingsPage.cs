@@ -143,6 +143,42 @@ public sealed class CardBuilder
     public CardBuilder Slider(string label, string[] scaleLabels, Func<double> get, Action<double> set) =>
         Sliders((label, scaleLabels, get, set));
 
+    /// <summary>
+    /// Ползунок 0..1 с отметкой посередине: рядом с серединой он «прилипает» к ней (ровно 0,5),
+    /// а под дорожкой — риска и подпись <paramref name="centerLabel"/>, чтобы было видно, где центр.
+    /// </summary>
+    public CardBuilder CenteredSlider(string label, string[] scaleLabels, string centerLabel, Func<double> get, Action<double> set)
+    {
+        Sliders((label, scaleLabels, get, set));
+        var sp = (StackPanel)((Grid)_rows[^1]).Children[0];
+        var slider = sp.Children.OfType<Slider>().First();
+        const double snap = 0.035;
+        slider.ValueChanged += (_, e) =>
+        {
+            if (e.NewValue != 0.5 && Math.Abs(e.NewValue - 0.5) < snap) slider.Value = 0.5;
+        };
+        if (Math.Abs(slider.Value - 0.5) < snap) slider.Value = 0.5;
+
+        // Риска под ползунком: дорожка идёт от середины кружка у одного края до середины у другого — её центр = центр ползунка.
+        int at = sp.Children.IndexOf(slider);
+        sp.Children.Remove(slider);
+        var host = new Grid();
+        var tick = new Border
+        {
+            Width = 2, Height = 16, CornerRadius = new CornerRadius(1),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+        }.WithResource(Border.BackgroundProperty, "Theme.SubText");
+        host.Children.Add(tick);
+        host.Children.Add(slider);
+        sp.Children.Insert(at, host);
+
+        var labels = (Grid)sp.Children[^1];
+        labels.Children.Add(new TextBlock { Text = centerLabel, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center }
+            .WithResource(TextBlock.ForegroundProperty, "Theme.SubText"));
+        return this;
+    }
+
     /// <summary>Несколько ползунков в одной строке.</summary>
     public CardBuilder Sliders(params (string Label, string[] Scale, Func<double> Get, Action<double> Set)[] sliders)
     {

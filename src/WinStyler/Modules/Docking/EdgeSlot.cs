@@ -6,8 +6,10 @@ namespace WinStyler.Modules.Docking;
 /// <summary>
 /// Ставит содержимое в нужное место вдоль края: <see cref="Along"/> = 0 — в начале (слева / сверху),
 /// 0,5 — по центру, 1 — в конце. Поперёк края — по выравниванию самого содержимого.
-/// Когда Dock растёт (увеличение иконок, новые программы), он растёт «от своей точки»,
-/// а не съезжает: свободное место всегда делится в той же пропорции.
+/// Место считается по «спокойному» Dock (без увеличения), а увеличение (<see cref="Growth"/>)
+/// раздаётся поровну в обе стороны, как в macOS: иконка под курсором стоит на месте.
+/// У края экрана расти некуда — Dock сдвигается, и этот сдвиг (<see cref="Shift"/>)
+/// нужен, чтобы перевести курсор в координаты неподвижной раскладки.
 /// </summary>
 public sealed class EdgeSlot : Panel
 {
@@ -39,6 +41,25 @@ public sealed class EdgeSlot : Panel
         }
     }
 
+    /// <summary>На сколько DIP Dock сейчас длиннее «спокойного» (увеличение иконок).</summary>
+    public double Growth
+    {
+        get => _growth;
+        set
+        {
+            if (Math.Abs(value - _growth) < 0.01) return;
+            _growth = value;
+            InvalidateArrange();
+        }
+    }
+    private double _growth;
+
+    /// <summary>Центр «спокойного» Dock вдоль края (в координатах этой панели) — от него считается волна увеличения.</summary>
+    public double StaticCenter { get; private set; }
+
+    /// <summary>Насколько Dock сдвинут от положения «растёт поровну в обе стороны» (у края экрана — на половину увеличения).</summary>
+    public double Shift { get; private set; }
+
     protected override Size MeasureOverride(Size available)
     {
         var size = new Size();
@@ -60,7 +81,7 @@ public sealed class EdgeSlot : Panel
             double x, y, w = d.Width, h = d.Height;
             if (_vertical)
             {
-                y = (final.Height - h) * _along;
+                y = StartAlong(final.Height, h);
                 (x, w) = Cross(fe?.HorizontalAlignment switch
                 {
                     HorizontalAlignment.Left => 0,
@@ -71,7 +92,7 @@ public sealed class EdgeSlot : Panel
             }
             else
             {
-                x = (final.Width - w) * _along;
+                x = StartAlong(final.Width, w);
                 (y, h) = Cross(fe?.VerticalAlignment switch
                 {
                     VerticalAlignment.Top => 0,
@@ -83,6 +104,18 @@ public sealed class EdgeSlot : Panel
             child.Arrange(new Rect(Math.Max(0, x), Math.Max(0, y), w, h));
         }
         return final;
+    }
+
+    /// <summary>Начало Dock вдоль края длиной <paramref name="length"/> на полосе <paramref name="total"/>.</summary>
+    private double StartAlong(double total, double length)
+    {
+        double calm = Math.Max(0, length - _growth);
+        double start = (total - calm) * _along;   // «спокойный» Dock
+        double ideal = start - (length - calm) / 2;   // увеличение — поровну в обе стороны
+        double actual = Math.Clamp(ideal, 0, Math.Max(0, total - length));
+        StaticCenter = start + calm / 2;
+        Shift = actual - ideal;
+        return actual;
     }
 
     /// <summary>Поперёк края: доля от свободного места или растянуть (-1).</summary>

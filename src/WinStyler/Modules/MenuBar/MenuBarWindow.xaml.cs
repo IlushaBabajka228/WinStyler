@@ -382,7 +382,7 @@ public partial class MenuBarWindow : Window
     /// </summary>
     private bool NeedBar()
     {
-        if (_flyout != null || MacMenu.OpenCount > 0 || _pinned) return true;
+        if (_flyout != null || MacMenu.IsOpenFrom(this) || _pinned) return true;   // меню из других окон (настройки, Dock) строку не трогают
         if (M.RevealMode == "hotkey") return false;   // только по сочетанию клавиш
         bool over = CursorOverBar();
         // Спрятали сочетанием, а курсор ещё на строке — не выезжаем снова, пока он не уйдёт.

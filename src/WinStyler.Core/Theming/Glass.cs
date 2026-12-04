@@ -34,6 +34,24 @@ public static class Glass
     /// </summary>
     public static void HideSystemCaptionButtons(IntPtr hwnd) => NativeMethods.RemoveStyle(hwnd, 0x00080000 /* WS_SYSMENU */);
 
+    /// <summary>
+    /// Включены ли «Эффекты прозрачности» Windows (Параметры → Персонализация → Цвета).
+    /// Если выключены, DWM рисует размытие и прозрачный фон окна (accent) сплошным чёрным —
+    /// тогда прозрачность делаем сами (layered-окно) или фон оставляем плотным.
+    /// </summary>
+    public static bool SystemTransparency
+    {
+        get
+        {
+            try
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+                return key?.GetValue("EnableTransparency") is not int v || v != 0;
+            }
+            catch { return true; }
+        }
+    }
+
     public static void SetBlur(IntPtr hwnd, bool enabled) => SetAccent(hwnd, enabled ? ACCENT_ENABLE_BLURBEHIND : ACCENT_DISABLED, 0);
 
     /// <summary>

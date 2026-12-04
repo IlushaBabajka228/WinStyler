@@ -219,6 +219,24 @@ public sealed class WindowTracker
         return result;
     }
 
+    /// <summary>
+    /// Окна самой Windows во весь экран, которые не программа: переключатель Alt+Tab и «Представление задач»
+    /// (Win 11 — XamlExplorerHostIslandWindow, Win 10 — MultitaskingViewFrame), «Пуск», поиск, центр уведомлений.
+    /// Раньше Alt+Tab считался полноэкранной игрой — и закреплённая сочетанием строка меню уезжала.
+    /// </summary>
+    private static bool IsShellOverlay(string cls, uint pid)
+    {
+        if (cls is "XamlExplorerHostIslandWindow" or "MultitaskingViewFrame" or "TaskSwitcherWnd" or "TaskSwitcherOverlayWnd" or "ForegroundStaging")
+            return true;
+        if (cls != "Windows.UI.Core.CoreWindow") return false;
+        try
+        {
+            using var p = System.Diagnostics.Process.GetProcessById((int)pid);
+            return p.ProcessName.ToLowerInvariant() is "explorer" or "shellexperiencehost" or "startmenuexperiencehost" or "searchhost" or "searchapp";
+        }
+        catch { return false; }
+    }
+
     /// <summary>Открыто ли на переднем плане полноэкранное приложение (игра, видео).</summary>
     public static bool IsForegroundFullscreen()
     {
@@ -229,6 +247,7 @@ public sealed class WindowTracker
 
         string cls = NativeMethods.GetClass(fg);
         if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd") return false;
+        if (IsShellOverlay(cls, pid)) return false;
         // Игры в эксклюзивном полноэкранном режиме (Direct3D) и режим презентации.
         if (NativeMethods.SHQueryUserNotificationState(out int quns) == 0 && quns is 3 or 4) return true;
 

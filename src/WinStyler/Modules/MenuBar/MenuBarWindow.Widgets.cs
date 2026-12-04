@@ -60,7 +60,7 @@ public partial class MenuBarWindow
         _playIcon = null;
         _musicCover = null;
         _musicPanel = null;
-        _coverKey = null;
+        _coverKey = _coverHash = null;
 
         if (M.WidgetNowPlaying) BuildMusicWidget();
         if (M.WidgetCpu) WidgetsPanel.Children.Add(StatWidget("", L.T("Процессор — открыть Диспетчер задач"), out _cpuText, () => ShellActions.Open("taskmgr.exe")));
@@ -352,23 +352,26 @@ public partial class MenuBarWindow
         b.Opacity = enabled ? 1 : 0.35;
     }
 
-    private string? _coverKey;
+    private string? _coverKey;            // трек, для которого обложка уже проверялась
+    private string? _coverHash;           // какая картинка сейчас показана (по содержимому)
+    private int _coverRetry;              // номер перепроверки — старые отложенные проверки не мешают новым
+    private int _coverSeq;                // номер загрузки обложки — применяется только последняя
 
     /// <summary>
-    /// Обложка трека. Грузится заново, только когда сменился трек. Плееры часто присылают название раньше
-    /// картинки — пока картинки нет, трек не считается «готовым», и следующее обновление её подхватит.
+    /// Обложка трека. Плееры (Spotify и др.) при смене трека сначала присылают новое название
+    /// со СТАРОЙ картинкой, а настоящую — следующим событием (или вообще без события).
+    /// Поэтому картинку сравниваем по содержимому при каждом обновлении, а после смены трека
+    /// перепроверяем её ещё дважды. Раньше обложка «залипала» от прошлой песни.
     /// </summary>
     private async Task UpdateCoverAsync(GlobalSystemMediaTransportControlsSessionMediaProperties? props, Border cover)
     {
         string key = $"{_musicArtist}|{_musicTitle}|{props?.AlbumTitle}";
-        if (key == _coverKey) return;
-        if (props?.Thumbnail == null)
-        {
-            cover.Visibility = Visibility.Collapsed;
-            return;
-        }
+        int seq = ++_coverSeq;   // применяем только самый свежий запрос: старая картинка могла догрузиться позже новой
+        bool newTrack = key != _coverKey;
         _coverKey = key;
-        ImageSource? image = null;
+        if (newTrack) ScheduleCoverRecheck();
+
+        byte[]? bytes = null;
         if (props?.Thumbnail is { } thumb)
         {
             try
@@ -377,29 +380,53 @@ public partial class MenuBarWindow
                 using var stream = ras.AsStreamForRead();
                 var ms = new MemoryStream();
                 await stream.CopyToAsync(ms);
-                ms.Position = 0;
-                var bmp = new BitmapImage();
-                bmp.BeginInit();
-                bmp.CacheOption = BitmapCacheOption.OnLoad;
-                bmp.DecodePixelWidth = 64;   // 18 px × запас на масштаб экрана
-                bmp.StreamSource = ms;
-                bmp.EndInit();
-                bmp.Freeze();
-                image = bmp;
+                bytes = ms.ToArray();
             }
             catch { /* у трека нет обложки или плеер её не отдал */ }
         }
-        if (key != _coverKey || cover != _musicCover) return;   // пока грузили, трек сменился
-        if (image == null)
+        if (seq != _coverSeq || key != _coverKey || cover != _musicCover) return;   // пока грузили, пришло обновление новее
+        if (bytes == null || bytes.Length == 0)
         {
-            _coverKey = null;   // не получилось — попробуем при следующем обновлении от плеера
+            _coverHash = null;
             cover.Visibility = Visibility.Collapsed;
             return;
         }
+        string hash = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(bytes));
+        if (hash == _coverHash && cover.Visibility == Visibility.Visible) return;   // та же картинка
+        ImageSource image;
+        try
+        {
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.DecodePixelWidth = 64;   // 18 px × запас на масштаб экрана
+            bmp.StreamSource = new MemoryStream(bytes);
+            bmp.EndInit();
+            bmp.Freeze();
+            image = bmp;
+        }
+        catch
+        {
+            cover.Visibility = Visibility.Collapsed;
+            return;
+        }
+        _coverHash = hash;
         var brush = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
         RenderOptions.SetBitmapScalingMode(brush, BitmapScalingMode.HighQuality);
         cover.Background = brush;
         cover.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Через 1 и 3 секунды после смены трека ещё раз берём обложку у плеера — к этому времени он отдаёт новую.</summary>
+    private async void ScheduleCoverRecheck()
+    {
+        int id = ++_coverRetry;
+        foreach (int delay in new[] { 1000, 2000 })
+        {
+            await Task.Delay(delay);
+            if (id != _coverRetry || _musicCover == null || _session == null) return;
+            await UpdateMusicAsync();
+        }
     }
 
     private void ShowMusicMenu()

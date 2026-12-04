@@ -187,7 +187,8 @@ public sealed class StartMenuWindow : LauncherWindow
     private void ApplyMode()
     {
         _full = S.Layout == "full";
-        Chrome.CornerRadius = new CornerRadius(_full ? 0 : 16);
+        // Без «Эффектов прозрачности» Windows за скруглением 16 px было бы чёрное — скругляем как сама Windows (8 px).
+        Chrome.CornerRadius = new CornerRadius(_full ? 0 : Glass.SystemTransparency ? 16 : Glass.SystemRoundsCorners ? Glass.SystemCornerRadius : 0);
         _frame.MaxWidth = _full ? 1240 : double.PositiveInfinity;
         _frame.Margin = _full ? new Thickness(40, 36, 40, 28) : new Thickness(0);
         _frame.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -197,13 +198,15 @@ public sealed class StartMenuWindow : LauncherWindow
         // Фон: цвет темы с выбранной прозрачностью.
         var key = SettingsStore.Current.Appearance.Glass ? "Glass.FlyoutTint" : "Theme.WindowBg";
         var c = (TryFindResource(key) as SolidColorBrush)?.Color ?? Color.FromRgb(0x1E, 0x1E, 0x20);
-        double t = Math.Clamp(S.Transparency, 0, 1);
+        // «Эффекты прозрачности» Windows выключены — сквозь окно DWM показал бы чёрное; фон плотный, как у «Пуска» Windows.
+        double t = Glass.SystemTransparency ? Math.Clamp(S.Transparency, 0, 1) : 0;
         double alpha = _full ? 0.92 - 0.72 * t : 1 - 0.8 * t;
         Chrome.Background = new SolidColorBrush(Color.FromArgb((byte)Math.Round(255 * Math.Clamp(alpha, 0.08, 1)), c.R, c.G, c.B));
 
         if (_footer.Child is Grid)
         {
-            _footer.CornerRadius = _full ? new CornerRadius(14) : new CornerRadius(0, 0, 16, 16);
+            double r = Chrome.CornerRadius.BottomLeft;   // нижние углы — как у самого окна (16 или 8 без эффектов прозрачности)
+            _footer.CornerRadius = _full ? new CornerRadius(14) : new CornerRadius(0, 0, r, r);
             _footer.BorderThickness = _full ? new Thickness(0) : new Thickness(0, 1, 0, 0);
             _footer.MaxWidth = _full ? 620 : double.PositiveInfinity;
             _footer.Margin = _full ? new Thickness(0, 12, 0, 0) : new Thickness(0);

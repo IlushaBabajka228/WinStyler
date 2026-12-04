@@ -31,6 +31,12 @@ public sealed class MacMenu : Window
     /// <summary>Сколько меню открыто прямо сейчас.</summary>
     public static int OpenCount { get; private set; }
 
+    // Открытые меню и окна, из которых их открыли.
+    private static readonly Dictionary<MacMenu, Window?> Open = new();
+
+    /// <summary>Открыто ли сейчас меню, вызванное из этого окна (строка меню выезжает только ради своих меню).</summary>
+    public static bool IsOpenFrom(Window w) => Open.ContainsValue(w);
+
     private sealed class Row
     {
         public required Border Box;
@@ -241,8 +247,10 @@ public sealed class MacMenu : Window
         if (host is { IsActive: true } && host != this) Owner = host;
 
         OpenCount++;
+        Open[this] = host;
         Show();
         Activate();
+        KeepOwnerLookActive();
         _watcher = new OutsideClickWatcher(this, CloseMenu);
 
         _panel.Opacity = 0;
@@ -335,6 +343,13 @@ public sealed class MacMenu : Window
         // по самому этому окну — оно должно остаться наверху, а не уступить место окну сзади.
         if (owner is { IsVisible: true } && (wasActive || IsUnderCursor(owner)))
             owner.Activate();
+        else if (owner != null)
+        {
+            // Фокус ушёл в другую программу — окно-владелец больше не «активно» и на вид (см. KeepOwnerLookActive).
+            var h = new WindowInteropHelper(owner).Handle;
+            if (h != IntPtr.Zero && NativeMethods.GetForegroundWindow() != h)
+                SendMessage(h, 0x0086 /* WM_NCACTIVATE */, IntPtr.Zero, IntPtr.Zero);
+        }
     }
 
     /// <summary>Курсор сейчас над этим окном (а не над другим, которое его перекрывает).</summary>
@@ -357,7 +372,23 @@ public sealed class MacMenu : Window
         _closed = true;
         _watcher?.Dispose();
         OpenCount = Math.Max(0, OpenCount - 1);
+        Open.Remove(this);
     }
+
+    /// <summary>
+    /// Меню забирает фокус у своего окна, и Windows рисует то неактивным: стекло (акрил/Mica) боковой панели
+    /// настроек становилось сплошным тёмным, пока меню открыто. Как у настоящих меню Windows —
+    /// говорим окну-владельцу, что оно по-прежнему активно (только внешний вид, фокус остаётся у меню).
+    /// </summary>
+    private void KeepOwnerLookActive()
+    {
+        if (Owner == null) return;
+        var h = new WindowInteropHelper(Owner).Handle;
+        if (h != IntPtr.Zero) SendMessage(h, 0x0086 /* WM_NCACTIVATE */, new IntPtr(1), IntPtr.Zero);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
 
     // ----- Доступность: пункт меню виден экранному диктору и UI Automation как настоящий пункт меню -----
 

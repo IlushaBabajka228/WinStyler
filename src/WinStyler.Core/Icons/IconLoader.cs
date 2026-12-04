@@ -14,6 +14,11 @@ public static class IconLoader
     public static BitmapSource? Load(string path, int size = 256)
     {
         var icon = Load(path, size, SIIGBF.IconOnly | SIIGBF.BiggerSizeOk);
+        // Программа из «Все приложения», а Windows дала плитку (значок на цветной плашке, Windows 10, Office)
+        // или крошечный значок — берём настоящую картинку из пакета / иконку exe.
+        if (size > 32 && AppIconSource.NeedsReplacement(path, icon, IsFramedSmallIcon)
+            && AppIconSource.TryLoad(path, size, Load) is { } real && !AppIconSource.IsPlated(real) && !IsFramedSmallIcon(real))
+            return real;
         // У старых программ и игр значок бывает только до 48 px. Крупнее Windows его не растягивает,
         // а рисует крошкой посреди пустого поля в полупрозрачной рамке — в Dock он выходил крошечным.
         // Тогда берём «родной» значок: его плавно увеличит тот, кто рисует.

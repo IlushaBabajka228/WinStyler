@@ -100,7 +100,12 @@ public sealed class SpotlightWindow : LauncherWindow
     /// <summary>Скругление крупнее, чем умеет Windows 11 (8 px): такое окно рисует свою форму само.</summary>
     public static bool OwnShape(string corners) => corners is "large" or "pill";
 
-    protected override bool UseLayered => OwnShape(SettingsStore.Current.Start.SpotlightCorners);
+    /// <summary>
+    /// Layered — своя форма, а также прозрачный поиск при выключенных «Эффектах прозрачности» Windows:
+    /// тогда системное размытие под окном рисуется сплошным чёрным, а layered-окно честно прозрачное.
+    /// </summary>
+    protected override bool UseLayered => OwnShape(SettingsStore.Current.Start.SpotlightCorners)
+        || (!Glass.SystemTransparency && SettingsStore.Current.Start.SpotlightTransparency > 0.01);
 
     /// <summary>Сменили форму так, что окно нужно создать заново (layered или нет — решается только при создании).</summary>
     public bool NeedsRebuild => IsLayered != UseLayered || (IsLayered && (_glassWindow != null) != WantsGlassWindow);
@@ -116,7 +121,7 @@ public sealed class SpotlightWindow : LauncherWindow
         var st = SettingsStore.Current.Start;
         var hwnd = new WindowInteropHelper(this).EnsureHandle();
         bool dark = ThemeManager.IsDark;
-        bool glass = SettingsStore.Current.Appearance.Glass;
+        bool glass = SettingsStore.Current.Appearance.Glass && Glass.SystemTransparency;
         bool own = IsLayered;
 
         double radius;
@@ -164,7 +169,7 @@ public sealed class SpotlightWindow : LauncherWindow
     // Поэтому стекло — отдельное окно под поиском (как у Dock), обрезанное по той же форме.
     private GlassBackdropWindow? _glassWindow;
 
-    private bool WantsGlassWindow => IsLayered && SettingsStore.Current.Appearance.Glass;
+    private bool WantsGlassWindow => IsLayered && SettingsStore.Current.Appearance.Glass && Glass.SystemTransparency;
 
     private void UpdateGlass()
     {

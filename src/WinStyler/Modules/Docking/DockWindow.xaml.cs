@@ -610,9 +610,12 @@ public partial class DockWindow : Window
         foreach (var item in _items)
             total += item.Kind == DockItemKind.Separator ? SeparatorSlot + ItemMargin * 2 : (item.Removing ? 0 : baseSize + ItemMargin * 2);
 
+        // Курсор — в координатах неподвижной раскладки: от центра «спокойного» Dock (а не окна:
+        // Dock может стоять левее или правее центра) и без сдвига, который даёт край экрана.
+        // Раньше считалось от центра окна, и у сдвинутого Dock увеличивалась не та иконка.
         double? mouseAxis = null;
         if (_mouse is Point m && D.Magnification > 0)
-            mouseAxis = Vertical ? m.Y - ActualHeight / 2 : m.X - ActualWidth / 2;
+            mouseAxis = Axis(TranslatePoint(m, DockSlot)) - DockSlot.Shift - DockSlot.StaticCenter;
 
         double pos = -total / 2;
         var finished = new List<DockItem>();
@@ -656,6 +659,12 @@ public partial class DockWindow : Window
             _items.Remove(item);
             _cache.Remove(item.Id);
         }
+
+        // На сколько Dock сейчас длиннее «спокойного» — EdgeSlot растит его поровну в обе стороны.
+        double growth = 0;
+        foreach (var item in _items)
+            if (item.Kind != DockItemKind.Separator) growth += item.Size - (item.Removing ? 0 : baseSize);
+        DockSlot.Growth = Math.Max(0, growth);
 
         // Размеры иконок в этом кадре поменялись — сначала раскладка, потом ставим
         // перетаскиваемую иконку под курсор. Иначе она отставала бы на кадр и дрожала.
