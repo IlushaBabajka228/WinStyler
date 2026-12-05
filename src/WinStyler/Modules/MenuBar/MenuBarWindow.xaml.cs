@@ -384,6 +384,8 @@ public partial class MenuBarWindow : Window
     {
         if (_flyout != null || MacMenu.IsOpenFrom(this) || _pinned) return true;   // меню из других окон (настройки, Dock) строку не трогают
         if (M.RevealMode == "hotkey") return false;   // только по сочетанию клавиш
+        // В игре курсор при обзоре мышью упирается в край — строка не выезжает (появится по Win или сочетанию).
+        if (WindowWatcher.FullscreenActive && !SettingsStore.Current.Dock.EdgeRevealInFullscreen) return false;
         bool over = CursorOverBar();
         // Спрятали сочетанием, а курсор ещё на строке — не выезжаем снова, пока он не уйдёт.
         if (_hoverSuppressed)
@@ -412,6 +414,13 @@ public partial class MenuBarWindow : Window
         int pad = (int)Math.Round(6 * VisualTreeHelper.GetDpi(this).DpiScaleX);
         return cp.X >= Math.Max(m.Left, r.Left - pad) && cp.X < Math.Min(m.Right, r.Right + pad)
             && cp.Y >= Math.Max(m.Top, r.Top - pad) && cp.Y < Math.Min(m.Bottom, r.Bottom + pad);
+    }
+
+    /// <summary>Поднять строку над всеми «поверх всех» окнами (вызывается перед показом «Пуска»).</summary>
+    public void BringOnTop()
+    {
+        if (_hwnd != IntPtr.Zero)
+            NativeMethods.SetWindowPos(_hwnd, new IntPtr(-1), 0, 0, 0, 0, NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
     }
 
     /// <summary>Строку показали сочетанием клавиш — она держится, пока его не нажмут снова.</summary>

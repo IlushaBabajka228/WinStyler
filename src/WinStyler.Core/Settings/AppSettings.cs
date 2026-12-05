@@ -187,6 +187,11 @@ public sealed class DockSettings
     public bool ShowTrash { get; set; } = true;
     /// <summary>В полноэкранных программах Dock прячется, но выезжает, если довести курсор до края экрана.</summary>
     public bool RevealInFullscreen { get; set; } = true;
+    /// <summary>
+    /// В полноэкранных программах Dock и строка меню выезжают от края экрана.
+    /// Выключено — только по клавише Win (в играх курсор при обзоре мышью упирается в край).
+    /// </summary>
+    public bool EdgeRevealInFullscreen { get; set; }
     /// <summary>Клик по программе с несколькими окнами показывает их миниатюры (иначе — переключает по очереди).</summary>
     public bool WindowPicker { get; set; } = true;
     public List<DockEntry> Items { get; set; } = new();

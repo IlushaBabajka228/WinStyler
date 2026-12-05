@@ -172,7 +172,9 @@ public partial class SettingsWindow : Window
                     () => d.AutoHideDelay, v => d.AutoHideDelay = v,
                     L.T("Сколько Dock ждёт после того, как курсор ушёл, прежде чем спрятаться"))
                 .Toggle(L.T("Показывать Dock в полноэкранных программах"), () => d.RevealInFullscreen, v => d.RevealInFullscreen = v,
-                    L.T("В играх и видео на весь экран Dock спрятан и выезжает, если довести курсор до края экрана"))
+                    L.T("В играх и видео на весь экран Dock спрятан и появляется по клавише Win"))
+                .Toggle(L.T("В полноэкранных программах выезжать от края экрана"), () => d.EdgeRevealInFullscreen, v => d.EdgeRevealInFullscreen = v,
+                    L.T("Dock и строка меню выезжают, если довести курсор до края. В играх мешает: при обзоре мышью курсор упирается в край"))
                 .Toggle(L.T("Миниатюры окон"), () => d.WindowPicker, v => d.WindowPicker = v,
                     L.T("Если у программы открыто несколько окон, клик по иконке покажет их превью — выберите нужное"))
                 .Toggle(L.T("Анимировать открытие программ"), () => d.AnimateLaunch, v => d.AnimateLaunch = v)

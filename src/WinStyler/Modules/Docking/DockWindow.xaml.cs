@@ -426,6 +426,16 @@ public partial class DockWindow : Window
 
     private bool _raised;
 
+    /// <summary>Поднять Dock над всеми «поверх всех» окнами (вызывается перед показом «Пуска»).</summary>
+    public void BringOnTop()
+    {
+        if (_hwnd == IntPtr.Zero) return;
+        var glass = new WindowInteropHelper(_glass).Handle;
+        if (glass != IntPtr.Zero)
+            NativeMethods.SetWindowPos(glass, new IntPtr(-1), 0, 0, 0, 0, NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+        NativeMethods.SetWindowPos(_hwnd, new IntPtr(-1), 0, 0, 0, 0, NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+    }
+
     /// <summary>Поднять Dock над полноэкранным окном (оно тоже бывает «поверх всех»).</summary>
     private void RaiseAboveFullscreen(bool shown)
     {
@@ -747,8 +757,10 @@ public partial class DockWindow : Window
         if (D.AutoHide || fullscreen)
         {
             // В полноэкранном режиме Dock выезжает только от самого края, а не от наведения на спрятанный Dock.
-            bool needVisible = (_mouse != null && (!fullscreen || _hide < 0.5)) || _dragging || _menuOpen;
-            if (!needVisible && NativeMethods.GetCursorPos(out var cp))
+            // В игре курсор при обзоре мышью упирается в край — от края Dock там выезжает, только если это включено.
+            bool edgeReveal = !fullscreen || D.EdgeRevealInFullscreen;
+            bool needVisible = (edgeReveal && _mouse != null && (!fullscreen || _hide < 0.5)) || _dragging || _menuOpen;
+            if (!needVisible && edgeReveal && NativeMethods.GetCursorPos(out var cp))
             {
                 try
                 {

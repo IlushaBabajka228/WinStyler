@@ -269,9 +269,16 @@ public static class Launcher
 
     // ---------- Окна ----------
 
+    /// <summary>
+    /// Перед тем как «Пуск» или поиск встанут на передний план: Shell поднимает Dock и строку меню
+    /// над полноэкранной игрой (она бывает «поверх всех»), иначе по Win они остаются под ней.
+    /// </summary>
+    public static event Action? Raising;
+
     /// <summary>Вывести окно на передний план, даже если фокус сейчас у другой программы.</summary>
     public static void ForceForeground(Window w)
     {
+        try { Raising?.Invoke(); } catch { /* не мешаем открыть «Пуск» */ }
         var hwnd = new WindowInteropHelper(w).Handle;
         var fg = GetForegroundWindow();
         uint fgThread = GetWindowThreadProcessId(fg, out _);

@@ -67,6 +67,7 @@ public static class Shell
         _dock.Show();
         Modules.Actions.HotkeyService.Apply();
         Modules.Launcher.Launcher.Apply();
+        Modules.Launcher.Launcher.Raising += () => { _dock?.BringOnTop(); _menuBar?.BringOnTop(); };
         Modules.Finder.ExplorerRedirect.Apply();
 
         SettingsStore.Changed += ApplyAll;
