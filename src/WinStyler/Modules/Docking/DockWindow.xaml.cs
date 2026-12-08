@@ -1217,10 +1217,37 @@ public partial class DockWindow : Window
     //  Перетаскивание файлов
     // =====================================================================
 
+    // Файл держат над иконкой запущенной программы — через полсекунды выводим её окно вперёд,
+    // как панель задач Windows: дальше файл бросают прямо в окно (Telegram, браузер, редактор).
+    private System.Windows.Threading.DispatcherTimer? _dragHoverTimer;
+    private DockItem? _dragHoverItem;
+
+    private void TrackDragHover(DockItem? item)
+    {
+        if (item?.Kind != DockItemKind.App) item = null;
+        if (item == _dragHoverItem) return;
+        _dragHoverItem = item;
+        _dragHoverTimer ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(500), System.Windows.Threading.DispatcherPriority.Input,
+            (_, _) => { _dragHoverTimer!.Stop(); if (_dragHoverItem != null) FocusForDrop(_dragHoverItem); }, Dispatcher);
+        _dragHoverTimer.Stop();
+        if (item != null) _dragHoverTimer.Start();
+    }
+
+    /// <summary>Вывести вперёд окно программы, на которую перетаскивают. false — окон нет.</summary>
+    private static bool FocusForDrop(DockItem item)
+    {
+        var window = item.Windows.FirstOrDefault(NativeMethods.IsWindowVisible);
+        if (window == IntPtr.Zero) return false;
+        if (WindowPicker.IsOpen) WindowPicker.CloseCurrent();
+        ShellActions.FocusWindow(window);
+        return true;
+    }
+
     private void DockArea_DragOver(object sender, DragEventArgs e)
     {
         _mouse = e.GetPosition(this);
         DockArea.Background = HoverZoneBrush;
+        TrackDragHover(ItemFromSource(e.OriginalSource));
         e.Effects = !e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.None
             : ItemFromSource(e.OriginalSource)?.Kind == DockItemKind.Trash ? DragDropEffects.Move : DragDropEffects.Link;
         e.Handled = true;
@@ -1228,16 +1255,23 @@ public partial class DockWindow : Window
 
     private void DockArea_DragLeave(object sender, DragEventArgs e)
     {
+        // DragLeave всплывает и при переходе между частями иконки — сбрасываем, только когда курсор ушёл с Dock.
+        var p = e.GetPosition(DockArea);
+        if (p.X >= 0 && p.Y >= 0 && p.X < DockArea.ActualWidth && p.Y < DockArea.ActualHeight) return;
+        TrackDragHover(null);
         _mouse = null;
         DockArea.Background = null;
     }
 
     private void DockArea_Drop(object sender, DragEventArgs e)
     {
+        TrackDragHover(null);
         _mouse = null;
         DockArea.Background = null;
-        if (e.Data.GetData(DataFormats.FileDrop) is not string[] files || files.Length == 0) return;
         var target = ItemFromSource(e.OriginalSource);
+        // Бросили на запущенную программу — просто открываем её окно (из браузера файла может и не быть).
+        if (target?.Kind == DockItemKind.App && FocusForDrop(target)) return;
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] files || files.Length == 0) return;
 
         if (target?.Kind == DockItemKind.Trash)
         {
