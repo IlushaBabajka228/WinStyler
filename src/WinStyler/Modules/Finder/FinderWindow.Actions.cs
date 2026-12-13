@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using WinStyler.Core.Archives;
 using WinStyler.Core.Controls;
 using WinStyler.Core.Platform;
 using WinStyler.Core.Settings;
@@ -92,6 +93,12 @@ public partial class FinderWindow
             };
             try
             {
+                if (ArchivePath.TrySplit(root, out var archive, out var inner))
+                {
+                    var hits = SearchArchive(archive, inner, q, cts.Token).Take(3000).ToList();
+                    lock (gate) found.AddRange(hits);
+                    return;
+                }
                 foreach (var info in new DirectoryInfo(root).EnumerateFileSystemInfos("*" + q + "*", options))
                 {
                     if (cts.IsCancellationRequested) return;
@@ -164,9 +171,21 @@ public partial class FinderWindow
     //  Открытие
     // =====================================================================
 
-    private void Open(FileEntry entry, bool newWindow = false)
+    internal void Open(FileEntry entry, bool newWindow = false)
     {
         if (entry.IsFolder)
+        {
+            if (newWindow) Finder.Open(entry.Path);
+            else Navigate(entry.Path);
+            return;
+        }
+        if (entry.IsArchived)
+        {
+            _ = OpenArchived(entry, newWindow);
+            return;
+        }
+        // Архив — та же папка.
+        if (entry.IsArchiveFile)
         {
             if (newWindow) Finder.Open(entry.Path);
             else Navigate(entry.Path);
@@ -179,17 +198,22 @@ public partial class FinderWindow
             Navigate(target);
             return;
         }
+        Launch(entry.Path, entry.Name);
+    }
+
+    private void Launch(string path, string name)
+    {
         try
         {
-            Process.Start(new ProcessStartInfo(entry.Path)
+            Process.Start(new ProcessStartInfo(path)
             {
                 UseShellExecute = true,
-                WorkingDirectory = Path.GetDirectoryName(entry.Path) ?? "",
+                WorkingDirectory = Path.GetDirectoryName(path) ?? "",
             });
         }
         catch (Exception ex)
         {
-            Alert(L.F("Не удалось открыть «{0}»:\n{1}", entry.Name, ex.Message));
+            Alert(L.F("Не удалось открыть «{0}»:\n{1}", name, ex.Message));
         }
     }
 
@@ -205,7 +229,7 @@ public partial class FinderWindow
         foreach (var e in sel.Take(20))
         {
             if (e.IsFolder) Finder.Open(e.Path);
-            else Open(e);
+            else Open(e, newWindow: true);
         }
     }
 
@@ -219,6 +243,7 @@ public partial class FinderWindow
     private void BeginRename(FileEntry entry)
     {
         if (entry.IsDrive || entry.IsTrashed) return;
+        if (entry.IsArchived && !(ArchivePath.TrySplit(entry.Path, out var archive, out _) && CanEditArchive(archive))) return;
         CommitRename();
         if (!entry.IsSelected) SelectOnly(entry);
         ScrollIntoView(entry);
@@ -290,6 +315,11 @@ public partial class FinderWindow
             Alert(L.T("Имя не может содержать символы  \\ / : * ? \" < > |"));
             return;
         }
+        if (entry.IsArchived)
+        {
+            RenameArchived(entry, name);
+            return;
+        }
         try
         {
             string oldPath = entry.Path;
@@ -308,7 +338,8 @@ public partial class FinderWindow
     //  Новая папка, дубликат, корзина
     // =====================================================================
 
-    private bool CanWriteHere => !Places.IsVirtual(CurrentFolder) && !IsSearching;
+    private bool CanWriteHere => !Places.IsVirtual(CurrentFolder) && !IsSearching &&
+                                 (!ArchivePath.TrySplit(CurrentFolder, out var archive, out _) || CanEditArchive(archive));
 
     private void NewFolder_Click(object sender, RoutedEventArgs e) => NewFolder();
 
@@ -316,6 +347,11 @@ public partial class FinderWindow
     {
         if (!CanWriteHere) return;
         string dir = CurrentFolder;
+        if (ArchivePath.TrySplit(dir, out var archive, out var inner))
+        {
+            NewArchivedFolder(archive, inner);
+            return;
+        }
         string path = Path.Combine(dir, FileOperations.UniqueName(dir, L.T("Новая папка")));
         try
         {
@@ -335,6 +371,11 @@ public partial class FinderWindow
     {
         var sel = Selected.Where(e => !e.IsDrive).ToList();
         if (sel.Count == 0 || IsSearching) return;
+        if (sel[0].IsArchived)
+        {
+            if (CanWriteHere) DuplicateArchived(sel);
+            return;
+        }
         await FileOperations.Copy(sel.Select(s => s.Path), CurrentFolder);
         Refresh();
     }
@@ -350,6 +391,11 @@ public partial class FinderWindow
         }
         var sel = Selected.Where(e => !e.IsDrive).ToList();
         if (sel.Count == 0) return;
+        if (sel[0].IsArchived)
+        {
+            DeleteArchived(sel);
+            return;
+        }
         _selectIndexAfterLoad = Pane.IndexOf(sel[0]);
         await FileOperations.RunSta(() => ShellActions.MoveToRecycleBin(sel.Select(s => s.Path)));
         if (IsSearching)
@@ -371,6 +417,11 @@ public partial class FinderWindow
     {
         var sel = Selected.Where(e => !e.IsDrive).ToList();
         if (sel.Count == 0) return;
+        if (sel[0].IsArchived)
+        {
+            CopyArchived(sel, cut);
+            return;
+        }
         var files = new StringCollection();
         files.AddRange(sel.Select(s => s.Path).ToArray());
         var data = new DataObject();
@@ -379,7 +430,11 @@ public partial class FinderWindow
         data.SetData("Preferred DropEffect", new MemoryStream(BitConverter.GetBytes(cut ? 2 : 5)));
         try { Clipboard.SetDataObject(data, true); }
         catch { return; }
+        MarkCutNow(sel, cut);
+    }
 
+    private void MarkCutNow(List<FileEntry> sel, bool cut)
+    {
         CutPaths.Clear();
         foreach (var e in Pane.Concat(_items)) e.IsCut = false;
         if (!cut) return;
@@ -400,12 +455,24 @@ public partial class FinderWindow
     {
         if (!CanWriteHere) return;
         string dir = CurrentFolder;
+        if (CurrentArchiveClip() is { } clip)
+        {
+            await PasteArchived(clip, dir);
+            return;
+        }
         IDataObject? data;
         try { data = Clipboard.GetDataObject(); }
         catch { return; }
         if (data?.GetData(DataFormats.FileDrop) is not string[] files || files.Length == 0) return;
 
         bool move = data.GetData("Preferred DropEffect") is MemoryStream ms && ms.Length >= 4 && (BitConverter.ToInt32(ms.ToArray(), 0) & 2) != 0;
+        if (ArchivePath.TrySplit(dir, out var archive, out var inner))
+        {
+            if (await AddToArchive(archive, inner, files, move) == null || !move) return;
+            CutPaths.Clear();
+            try { Clipboard.Clear(); } catch { /* ignore */ }
+            return;
+        }
         if (move)
         {
             await FileOperations.Move(files, dir);
@@ -419,7 +486,7 @@ public partial class FinderWindow
     private void CopyPaths()
     {
         var sel = Selected;
-        string text = sel.Count > 0 ? string.Join("\r\n", sel.Select(s => s.Path)) : CurrentFolder;
+        string text = sel.Count > 0 ? string.Join("\r\n", sel.Select(s => Shown(s.Path))) : Shown(CurrentFolder);
         if (text == Places.Computer) return;
         try { Clipboard.SetText(text); } catch { /* ignore */ }
     }
@@ -468,6 +535,7 @@ public partial class FinderWindow
         bool one = sel.Count == 1, folder = one && e.IsFolder;
         if (InTrash) { ShowTrashItemMenu(); return; }
         if (one && e.IsDrive) { ShowDriveMenu(e); return; }
+        if (e.IsArchived) { ShowArchivedItemMenu(sel); return; }
 
         var m = new MacMenu();
         m.Item(L.T("Открыть"), () => OpenSelection(), "Enter");
@@ -483,12 +551,13 @@ public partial class FinderWindow
             if (!IsSearching) m.Item(L.T("Дублировать"), Duplicate, "Ctrl+D");
         }
         m.Item(L.T("Скопировать путь"), CopyPaths, "Ctrl+Shift+C");
-        var quick = QuickActionsFor(sel).ToList();
+        var quick = QuickActionsFor(sel, archives: false).ToList();
         if (quick.Count > 0)
         {
             m.Separator().Header(L.T("Быстрые действия"));
             foreach (var (_, title, act) in quick) m.Item(title, act, title == L.T("Конвертировать") ? "›" : null);
         }
+        AddArchiveSection(m, sel);
         var taggable = sel.Where(s => !s.IsDrive && !Places.IsVirtual(s.Path)).Select(s => s.Path).ToList();
         if (taggable.Count > 0)
         {
@@ -506,7 +575,7 @@ public partial class FinderWindow
         }
         if ((IsSearching || Places.IsVirtual(_path)) && one && !e.IsDrive) m.Item(L.T("Показать папку с файлом"), () => Navigate(Path.GetDirectoryName(e.Path)!, select: e.Path));
         if (one) m.Item(L.T("Показать в Проводнике Windows"), () => ShowInWindowsExplorer(e));
-        if (one) m.Item(L.T("Свойства"), () => FileOperations.ShowProperties(e.Path), "Alt+Enter");
+        if (one) m.Item(L.T("Свойства"), () => ShowPropertiesOf(e.Path), "Alt+Enter");
         // Всё остальное из меню Windows (архиваторы, Git, Defender, «Отправить»…) — отдельным меню.
         var shellPaths = sel.Where(s => !Places.IsVirtual(s.Path)).Select(s => s.Path).ToList();
         if (shellPaths.Count > 0)
@@ -527,9 +596,16 @@ public partial class FinderWindow
     private void ShowBackgroundMenu(FrameworkElement? anchor)
     {
         string dir = CurrentFolder;
+        bool inArchive = ArchivePath.TrySplit(dir, out var archive, out _);
         var m = new MacMenu();
+        if (inArchive)
+        {
+            m.Item(L.T("Распаковать всё…"), () => ExtractWithDialog(archive, Array.Empty<string>()));
+            m.Item(L.T("Проверить архив"), () => TestArchive(archive));
+            m.Separator();
+        }
         m.Item(L.T("Новая папка"), NewFolder, "Ctrl+Shift+N", enabled: CanWriteHere);
-        m.Item(L.T("Новый текстовый файл"), NewTextFile, enabled: CanWriteHere);
+        if (!inArchive) m.Item(L.T("Новый текстовый файл"), NewTextFile, enabled: CanWriteHere);
         m.Item(L.T("Вставить"), Paste, "Ctrl+V", enabled: CanWriteHere && ClipboardHasFiles());
 
         m.Separator().Header(L.T("Вид"));
@@ -550,7 +626,13 @@ public partial class FinderWindow
         m.Item(L.T("Панель сведений"), ToggleInfoPane, "Ctrl+Shift+P", check: X.ShowInfoPane);
 
         m.Separator();
-        if (!Places.IsVirtual(dir))
+        if (inArchive)
+        {
+            m.Item(L.T("Показать архив в папке"), () => Navigate(FolderAbove(archive)!, select: Shown(archive)));
+            m.Item(L.T("Перейти к папке…"), ShowGoTo, "Ctrl+L");
+            m.Item(L.T("Свойства архива"), () => ShowPropertiesOf(archive));
+        }
+        else if (!Places.IsVirtual(dir))
         {
             m.Item(L.T("Открыть в Терминале"), () => OpenTerminal(dir));
             m.Item(L.T("Открыть в Проводнике Windows"), () => ExplorerRedirect.OpenSystem("explorer.exe", $"\"{dir}\""));
@@ -568,7 +650,7 @@ public partial class FinderWindow
     /// <summary>Кнопка тегов на панели: цветные кружки для выделенных файлов.</summary>
     private void Tag_Click(object sender, RoutedEventArgs e)
     {
-        var paths = Selected.Where(s => !s.IsDrive && !Places.IsVirtual(s.Path)).Select(s => s.Path).ToList();
+        var paths = Selected.Where(s => !s.IsDrive && !s.IsArchived && !Places.IsVirtual(s.Path)).Select(s => s.Path).ToList();
         var m = new MacMenu();
         if (paths.Count == 0)
         {
@@ -598,7 +680,12 @@ public partial class FinderWindow
         var entries = Selected.Where(e => !e.IsDrive).ToList();
         var paths = entries.Select(e => e.Path).ToArray();
         if (paths.Length == 0) return;
-        var data = new DataObject(DataFormats.FileDrop, paths);
+        if (entries[0].IsArchived) DragArchived(entry, entries);
+        else RunDrag(entry, entries, new DataObject(DataFormats.FileDrop, paths));
+    }
+
+    private void RunDrag(FileEntry entry, List<FileEntry> entries, DataObject data)
+    {
         try
         {
             // Полупрозрачная картинка файлов едет за курсором.
@@ -622,7 +709,7 @@ public partial class FinderWindow
     /// <summary>Куда упадут файлы: на папку под курсором или в открытую папку.</summary>
     private string DropFolderAt(DragEventArgs e, out FileEntry? folderEntry)
     {
-        folderEntry = EntryFrom(e.OriginalSource) is { IsFolder: true } f && !f.IsSelected ? f : null;
+        folderEntry = EntryFrom(e.OriginalSource) is { IsSelected: false } f && AcceptsFiles(f) ? f : null;
         if (folderEntry != null) return folderEntry.Path;
         if (Effective == FinderView.Columns)
         {
@@ -634,17 +721,20 @@ public partial class FinderWindow
 
     private static DragDropEffects DropEffectFor(DragEventArgs e, string targetDir)
     {
+        if (_archiveDrag is { } drag) return EffectFor(drag, e.KeyStates, targetDir);
         // На «Корзину» — удалить (кроме того, что уже лежит в корзине).
         if (targetDir == Places.Trash)
             return e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } t &&
                    !t.Any(f => f.Contains(@"\$Recycle.Bin\", StringComparison.OrdinalIgnoreCase))
                 ? DragDropEffects.Move : DragDropEffects.None;
-        if (Places.IsVirtual(targetDir) ||e.Data.GetData(DataFormats.FileDrop) is not string[] files || files.Length == 0)
+        bool intoArchive = ArchivePath.TrySplit(targetDir, out var archive, out _);
+        if (intoArchive && !CanEditArchive(archive)) return DragDropEffects.None;
+        if (Places.IsVirtual(targetDir) || e.Data.GetData(DataFormats.FileDrop) is not string[] files || files.Length == 0)
             return DragDropEffects.None;
         // В саму себя, внутрь себя или туда же, где лежат, — нельзя.
         foreach (var f in files)
         {
-            if (Places.Same(f, targetDir) || targetDir.StartsWith(f.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+            if (Places.Same(f, targetDir) || intoArchive && Places.Same(f, archive) || targetDir.StartsWith(f.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
                 return DragDropEffects.None;
         }
         if (files.All(f => Places.Same(Path.GetDirectoryName(f.TrimEnd('\\')) ?? "", targetDir))) return DragDropEffects.None;
@@ -652,6 +742,7 @@ public partial class FinderWindow
         DragDropEffects want;
         if ((e.KeyStates & DragDropKeyStates.ControlKey) != 0) want = DragDropEffects.Copy;
         else if ((e.KeyStates & DragDropKeyStates.ShiftKey) != 0) want = DragDropEffects.Move;
+        else if (intoArchive) want = DragDropEffects.Copy; // оригиналы остаются: архив — обычно копия
         else
         {
             // Как в Проводнике: на том же диске — перенос, на другой — копия.
@@ -670,8 +761,21 @@ public partial class FinderWindow
             return;
         }
         var effect = DropEffectFor(e, targetDir);
+        if (_archiveDrag is { } drag)
+        {
+            e.Effects = effect;
+            if (effect != DragDropEffects.None) await PlaceArchived(drag.Archive, drag.Inner, targetDir, effect == DragDropEffects.Move);
+            return;
+        }
         if (effect == DragDropEffects.None || e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
         e.Effects = effect;
+        if (ArchivePath.TrySplit(targetDir, out var archive, out var inner))
+        {
+            // Оригиналы при переносе убираем сами и только после записи архива: услышав «перенос», отдающая программа удалила бы их сразу.
+            e.Effects = DragDropEffects.Copy;
+            await AddToArchive(archive, inner, files, effect == DragDropEffects.Move);
+            return;
+        }
         if (effect == DragDropEffects.Move) await FileOperations.Move(files, targetDir);
         else await FileOperations.Copy(files, targetDir);
         Refresh();

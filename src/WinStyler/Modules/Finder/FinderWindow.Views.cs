@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using WinStyler.Core.Archives;
 using WinStyler.Core.Controls;
 using WinStyler.Core.Platform;
 using WinStyler.Core.Settings;
@@ -94,6 +95,12 @@ public partial class FinderWindow
             else if (Places.TagOf(_path) is { } tag) { text = L.F("Нет файлов с тегом «{0}»", TagStore.Name(tag)); hint = L.T("Отметьте файл через меню или кнопку тегов на панели"); glyph = ""; }
             else if (_path == Places.Recent) { text = L.T("Недавних файлов нет"); glyph = ""; }
             else if (_path == Places.Trash) { text = L.T("Корзина пуста"); hint = L.T("Удалённые файлы попадают сюда — их можно вернуть"); glyph = ""; }
+            else if (ArchivePath.TrySplit(_path, out var archive, out var inner))
+            {
+                text = inner.Length == 0 ? L.T("Архив пуст") : L.T("Папка пуста");
+                if (CanEditArchive(archive)) hint = L.T("Перетащите сюда файлы, чтобы добавить их в архив");
+                if (inner.Length == 0) glyph = ZipGlyph;
+            }
             else { text = L.T("Папка пуста"); hint =L.T("Перетащите сюда файлы или нажмите Ctrl+Shift+N, чтобы создать папку"); }
             EmptyText.Text = text;
             EmptyHint.Text = hint;
@@ -326,9 +333,15 @@ public partial class FinderWindow
         {
             col.Entries = Sorted(await Task.Run(() => Enumerate(path, hidden, token), token));
         }
-        catch
+        catch (Exception ex)
         {
             col.Entries = new();
+            if (ex is not OperationCanceledException && ArchivePath.IsInArchive(path))
+                ((Border)col.Root).Child = new TextBlock
+                {
+                    Text = ArchiveErrors.Describe(ex), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center,
+                    Margin = new Thickness(16, 40, 16, 0), FontSize = 12.5,
+                }.WithResource(TextBlock.ForegroundProperty, "Theme.SubText");
         }
         if (token.IsCancellationRequested || !_columns.Contains(col)) return;
 
@@ -357,8 +370,10 @@ public partial class FinderWindow
         if (!_columns.Contains(col)) return;
         foreach (var e in list) e.IsSelected = keep.Contains(e.Path);
         MarkCut(list);
+        bool picked = TakeSelection(list);
         col.Entries = list;
         col.List.ItemsSource = list;
+        ((Border)col.Root).Child = col.List; // могло стоять сообщение об ошибке
         if (_pendingRename != null && list.FirstOrDefault(i => Places.Same(i.Path, _pendingRename)) is { } toRename)
         {
             _pendingRename = null;
@@ -366,6 +381,11 @@ public partial class FinderWindow
             _anchor = _focus = toRename;
             OnSelectionChanged();
             BeginRename(toRename);
+        }
+        else if (picked)
+        {
+            _anchor = _focus = list.FirstOrDefault(e => e.IsSelected);
+            OnSelectionChanged();
         }
         UpdateStatus();
     }
@@ -777,7 +797,7 @@ public partial class FinderWindow
             case Key.PageUp: MoveFocus(view == FinderView.Icons ? -_iconCols * 4 : -15, shift); return true;
             case Key.PageDown: MoveFocus(view == FinderView.Icons ? _iconCols * 4 : 15, shift); return true;
 
-            case Key.Enter when alt: if (Selected.FirstOrDefault() is { } p) FileOperations.ShowProperties(p.Path); return true;
+            case Key.Enter when alt: if (Selected.FirstOrDefault() is { } p) ShowPropertiesOf(p.Path); return true;
             case Key.Enter: OpenSelection(newWindow: ctrl); return true;
             case Key.Space: ToggleQuickLook(); return true;
             case Key.Escape:
@@ -801,13 +821,13 @@ public partial class FinderWindow
             case Key.F when ctrl: SearchText.Focus(); SearchText.SelectAll(); return true;
             case Key.L when ctrl:
             case Key.G when ctrl && shift: ShowGoTo(); return true;
-            case Key.I when ctrl: if (Selected.FirstOrDefault() is { } i) FileOperations.ShowProperties(i.Path); else if (!Places.IsVirtual(CurrentFolder)) FileOperations.ShowProperties(CurrentFolder); return true;
+            case Key.I when ctrl: if (Selected.FirstOrDefault() is { } i) ShowPropertiesOf(i.Path); else if (!Places.IsVirtual(CurrentFolder)) ShowPropertiesOf(CurrentFolder); return true;
             case Key.D1 when ctrl: SetView(FinderView.Icons); return true;
             case Key.D2 when ctrl: SetView(FinderView.List); return true;
             case Key.D3 when ctrl: SetView(FinderView.Columns); return true;
             case Key.OemPeriod when ctrl && shift: ToggleHidden(); return true;
             case Key.P when ctrl && shift: ToggleInfoPane(); return true;
-            case Key.R when ctrl && shift: if (Selected.Count > 1 && !IsSearching) BatchRename(Selected); return true;
+            case Key.R when ctrl && shift: if (Selected.Count > 1 && !IsSearching && !InArchive) BatchRename(Selected); return true;
             case Key.OemPlus when ctrl: case Key.Add when ctrl: ZoomIcons(+16); return true;
             case Key.OemMinus when ctrl: case Key.Subtract when ctrl: ZoomIcons(-16); return true;
         }

@@ -156,7 +156,12 @@ public static class FinderIcons
 
         string ext = e.Extension;
         Job job;
-        if (e.IsDrive)
+        if (e.IsArchived)
+            // Файла на диске нет: значок — по расширению (или обычной папки).
+            job = e.IsFolder
+                ? new Job($"folder|{px}", Path.GetTempPath(), p => IconLoader.Load(p, px))
+                : new Job($"archived:{ext}|{px}", ext, x => IconLoader.Load(Sample(x), px));
+        else if (e.IsDrive)
             job = new Job($"drive:{e.Path}|{px}", e.Path, p => IconLoader.Load(p, px));
         else if (e.IsFolder)
             job = Places.GlyphFor(e.Path) != null
@@ -187,6 +192,19 @@ public static class FinderIcons
             EnsureWorkers();
         }
         Signal.Release();
+    }
+
+    /// <summary>Пустой файл с таким расширением — чтобы спросить у Windows значок для файла, которого нет на диске.</summary>
+    private static string Sample(string ext)
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "WinStyler", "Icons");
+        string file = Path.Combine(dir, "file" + ext);
+        if (!File.Exists(file))
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllBytes(file, Array.Empty<byte>());
+        }
+        return file;
     }
 
     /// <summary>Большая миниатюра для предпросмотра (в отдельном STA-потоке, без кэша).</summary>

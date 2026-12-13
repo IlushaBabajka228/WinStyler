@@ -541,6 +541,18 @@
                     </DockPanel>
                 </Border>
 
+                <!-- Панель архива: мы внутри архива, а не папки; что в нём и «Распаковать» -->
+                <Border x:Name="ArchiveBar" DockPanel.Dock="Top" Visibility="Collapsed" Padding="14,7,12,7" BorderBrush="{DynamicResource Theme.Separator}" BorderThickness="0,0,0,1">
+                    <DockPanel>
+                        <Button x:Name="ArchiveButton" DockPanel.Dock="Right" Content="{loc:T 'Распаковать…'}" Style="{StaticResource MacButton}"
+                                Padding="12,3,12,4" Margin="8,0,0,0" Click="ArchiveExtract_Click" ToolTip="{loc:T 'Выбрать папку и распаковать'}"/>
+                        <TextBlock Text="&#xF012;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center" Margin="0,0,8,0"
+                                   Foreground="{DynamicResource Theme.Accent}"/>
+                        <TextBlock x:Name="ArchiveText" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Theme.SubText}"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                </Border>
+
                 <!-- Панель сведений справа (Ctrl+Shift+P) -->
                 <Border x:Name="InfoPane" DockPanel.Dock="Right" Width="270" Visibility="Collapsed"
                         BorderBrush="{DynamicResource Theme.Separator}" BorderThickness="1,0,0,0">

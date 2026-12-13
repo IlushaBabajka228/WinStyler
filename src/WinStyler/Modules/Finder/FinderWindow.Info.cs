@@ -7,6 +7,7 @@ using System.Windows.Media.Animation;
 using Ellipse = System.Windows.Shapes.Ellipse;
 using Rectangle = System.Windows.Shapes.Rectangle;
 using System.Windows.Threading;
+using WinStyler.Core.Archives;
 using WinStyler.Core.Controls;
 using WinStyler.Core.Platform;
 using WinStyler.Core.Settings;
@@ -98,7 +99,8 @@ public partial class FinderWindow
         var panel = new StackPanel { Margin = new Thickness(18, 18, 18, 22) };
 
         // Большой предпросмотр с тенью
-        var image = new Image { MaxWidth = previewSize, MaxHeight = previewSize, Stretch = Stretch.Uniform, Source = entry.Icon };
+        var image = new Image { MaxWidth = previewSize, MaxHeight = previewSize, Stretch = Stretch.Uniform };
+        image.SetBinding(Image.SourceProperty, new System.Windows.Data.Binding(nameof(FileEntry.Icon)) { Source = entry }); // значок может загрузиться позже
         RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
         var frame = new Border
         {
@@ -107,7 +109,7 @@ public partial class FinderWindow
             Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 18, ShadowDepth = 3, Opacity = 0.22, Direction = 270 },
         };
         panel.Children.Add(frame);
-        if (!entry.IsFolder || entry.IsDrive)
+        if ((!entry.IsFolder || entry.IsDrive) && !entry.IsArchived)
             _ = FinderIcons.ThumbnailAsync(entry.Path, (int)(previewSize * 2)).ContinueWith(t =>
             {
                 if (!ct.IsCancellationRequested && t.Result != null) image.Source = t.Result;
@@ -126,7 +128,7 @@ public partial class FinderWindow
         panel.Children.Add(subtitle);
 
         // Цветные теги
-        if (!entry.IsDrive && !Places.IsVirtual(entry.Path))
+        if (!entry.IsDrive && !entry.IsArchived && !Places.IsVirtual(entry.Path))
         {
             var tags = TagDots(new[] { entry.Path }, 15, center: true);
             tags.Margin = new Thickness(0, 0, 0, 14);
@@ -176,6 +178,17 @@ public partial class FinderWindow
             return Scrollable(panel);
         }
 
+        if (entry.Archived is { } node)
+        {
+            // Всё известно из оглавления архива — распаковывать не нужно.
+            Row(L.T("Размер"), FileOperations.FormatSize(node.Size));
+            if (node.IsFolder) Row(L.T("Файлов внутри"), node.FileCount.ToString("N0", FileOperations.Ru));
+            if (node.PackedSize > 0) Row(L.T("В архиве занимает"), FileOperations.FormatSize(node.PackedSize));
+            if (node.Modified != default) Row(L.T("Изменён"), FileOperations.FormatDate(node.Modified));
+            Row(L.T("Где"), Shown(Path.GetDirectoryName(entry.Path)!));
+            return Scrollable(panel);
+        }
+
         try
         {
             FileSystemInfo fi = entry.IsFolder ? new DirectoryInfo(entry.Path) : new FileInfo(entry.Path);
@@ -208,6 +221,13 @@ public partial class FinderWindow
             Row(L.T("Изменён"), FileOperations.FormatDate(fi.LastWriteTime));
             Row(L.T("Открыт"), FileOperations.FormatDate(fi.LastAccessTime));
             Row(L.T("Где"), Path.GetDirectoryName(entry.Path.TrimEnd('\\')) ?? "");
+            if (entry.IsArchiveFile)
+                _ = Task.Run(() => ArchiveCache.Get(entry.Path, ct), ct).ContinueWith(t =>
+                {
+                    if (!t.IsCompletedSuccessfully || ct.IsCancellationRequested) return;
+                    Row(L.T("Файлов внутри"), t.Result.FileCount.ToString("N0", FileOperations.Ru));
+                    Row(L.T("После распаковки"), FileOperations.FormatSize(t.Result.TotalSize));
+                }, TaskScheduler.FromCurrentSynchronizationContext());
         }
         catch { /* файл исчез */ }
         return Scrollable(panel);
@@ -241,10 +261,11 @@ public partial class FinderWindow
             .WithResource(TextBlock.ForegroundProperty, "Theme.SubText");
         panel.Children.Add(size);
         size.Text = L.T("Расчёт…");
-        var paths = sel.Where(s => !s.IsDrive).Select(s => s.Path).ToList();
+        long archived = sel.Where(s => s.IsArchived).Aggregate(0L, (sum, s) => ArchiveIndex.Sum(sum, s.Archived!.Size));
+        var paths = sel.Where(s => !s.IsDrive && !s.IsArchived).Select(s => s.Path).ToList();
         _ = Task.Run(() =>
         {
-            long total = 0;
+            long total = archived;
             foreach (var p in paths)
             {
                 ct.ThrowIfCancellationRequested();
@@ -281,6 +302,11 @@ public partial class FinderWindow
                 Margin = new Thickness(24, 60, 24, 0), FontSize = 12.5,
             }.WithResource(TextBlock.ForegroundProperty, "Theme.SubText");
             return hint;
+        }
+        if (ArchivePath.TrySplit(folder, out var archive, out var inner))
+        {
+            if (inner.Length == 0) return BuildInfo(FileEntry.From(new FileInfo(archive)), 150, ct);
+            if (ArchiveCache.Peek(archive)?.Find(inner) is { } node) return BuildInfo(FileEntry.FromArchive(archive, node), 150, ct);
         }
         var entry = new FileEntry { Path = folder, Name = Places.DisplayName(folder), IsFolder = true, IsDrive = folder.TrimEnd('\\').Length <= 2 };
         return BuildInfo(entry, 150, ct, computeSize: false);
@@ -387,7 +413,7 @@ public partial class FinderWindow
     {
         _sizesCts?.Cancel();
         if (!X.FolderSizes || Effective != FinderView.List) return;
-        var folders = _items.Where(i => i.IsFolder && !i.IsDrive && i.Size < 0).ToList();
+        var folders = _items.Where(i => i.IsFolder && !i.IsDrive && !i.IsArchived && i.Size < 0).ToList();
         if (folders.Count == 0) return;
 
         // Что уже в кэше — показываем сразу.
@@ -427,8 +453,14 @@ public partial class FinderWindow
     //  Быстрые действия
     // =====================================================================
 
-    private IEnumerable<(string Glyph, string Title, Action Act)> QuickActionsFor(List<FileEntry> sel)
+    /// <param name="archives">false — без действий с архивами (в меню у них свой раздел).</param>
+    private IEnumerable<(string Glyph, string Title, Action Act)> QuickActionsFor(List<FileEntry> sel, bool archives = true)
     {
+        if (sel.Any(s => s.IsArchived))
+        {
+            if (archives) yield return (FolderGlyph, L.T("Распаковать…"), ExtractSelected);
+            yield break;
+        }
         var files = sel.Where(s => !s.IsDrive && !Places.IsVirtual(s.Path)).ToList();
         if (files.Count == 0) yield break;
 
@@ -448,14 +480,13 @@ public partial class FinderWindow
                     if (!QuickActions.SetWallpaper(f.Path)) Alert(L.T("Не удалось установить обои."));
                 });
             }
-            if (QuickActions.IsZip(f.Path))
-                yield return ("", L.T("Распаковать"), () => RunQuick(() => QuickActions.Extract(f.Path)));
+            if (archives && f.IsArchiveFile) yield return (FolderGlyph, L.T("Распаковать"), () => ExtractSmart(f.Path));
         }
         if (ConvertibleFiles(sel) is { } conv)
             yield return ("\uE8AB", L.T("Конвертировать"), () => ShowConvertMenu(conv));
         if (files.Count > 1 && files.All(x => Converter.IsImage(x.Path)))
             yield return ("\uEA90", L.T("Объединить в PDF"), () => RunQuick(() => Converter.ImagesToPdf(files.Select(x => x.Path).ToList())));
-        yield return ("", L.T("Сжать в ZIP"), () => RunQuick(() => QuickActions.Compress(files.Select(x => x.Path).ToList())));
+        if (archives) yield return ("", L.T("Сжать в ZIP"), () => CompressHere(files.Select(x => x.Path).ToList()));
         if (files.Count > 1 && !IsSearching)
             yield return ("", L.T("Переименовать…"), () => BatchRename(files));
     }
@@ -518,7 +549,7 @@ public partial class FinderWindow
 
     private void NewTextFile()
     {
-        if (!CanWriteHere) return;
+        if (!CanWriteHere || InArchive) return;
         try
         {
             string path = QuickActions.NewTextFile(CurrentFolder);

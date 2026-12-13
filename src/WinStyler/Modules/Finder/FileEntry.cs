@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows.Media;
+using WinStyler.Core.Archives;
 using WinStyler.Core.Platform;
 using WinStyler.Core.Localization;
 
@@ -19,6 +20,14 @@ public sealed class FileEntry : INotifyPropertyChanged
     /// <summary>Для объектов в Корзине — откуда удалён (полный путь), иначе null.</summary>
     public string? RestorePath { get; init; }
     public bool IsTrashed => RestorePath != null;
+
+    /// <summary>Для объектов внутри архива — запись оглавления: файла на диске у них нет. Иначе null.</summary>
+    public ArchiveNode? Archived { get; init; }
+    public bool IsArchived => Archived != null;
+
+    /// <summary>Сам архив на диске — открываем его как папку.</summary>
+    public bool IsArchiveFile => !IsFolder && !IsArchived && !IsTrashed && ArchivePath.IsArchiveName(Path);
+
     private long _size = -1;
 
     /// <summary>Размер файла; у папки — -1, пока не посчитан в фоне.</summary>
@@ -118,7 +127,7 @@ public sealed class FileEntry : INotifyPropertyChanged
     // ----- Цветные теги -----
 
     private List<TagColor>? _tags;
-    public List<TagColor> Tags => _tags ??= IsDrive || Path.StartsWith("::") ? new() : TagStore.Get(Path);
+    public List<TagColor> Tags => _tags ??= IsDrive || IsArchived || Path.StartsWith("::") ? new() : TagStore.Get(Path);
     public bool HasTags => Tags.Count > 0;
     public IEnumerable<Brush> TagBrushes => Tags.Select(t => (Brush)TagStore.Brush(t));
 
@@ -152,6 +161,18 @@ public sealed class FileEntry : INotifyPropertyChanged
             Extra = extra,
         };
     }
+
+    public static FileEntry FromArchive(string archive, ArchiveNode node, string? extra = null) => new()
+    {
+        Path = ArchivePath.Combine(archive, node.Path),
+        Name = node.Name,
+        IsFolder = node.IsFolder,
+        IsHidden = node.Name.StartsWith('.') || ((node.Entry?.Attributes ?? 0) & FileAttributes.Hidden) != 0,
+        Archived = node,
+        Size = node.IsFolder && !Core.Settings.SettingsStore.Current.Explorer.FolderSizes ? -1 : node.Size,
+        Modified = node.Modified,
+        Extra = extra,
+    };
 
     public event PropertyChangedEventHandler? PropertyChanged;
 

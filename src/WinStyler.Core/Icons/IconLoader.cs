@@ -98,6 +98,19 @@ public static class IconLoader
 
     private static BitmapSource? Load(string path, int size, SIIGBF flags)
     {
+        // Значок, который ещё никто не спрашивал, Windows иногда готовит в фоне и отвечает «пока нет» (E_PENDING).
+        // Это не отказ: подождём чуть-чуть, иначе вместо значка запомнится пустое место.
+        for (int attempt = 0; ; attempt++)
+        {
+            var icon = Load(path, size, flags, out bool pending);
+            if (!pending || attempt == 10) return icon;
+            Thread.Sleep(30);
+        }
+    }
+
+    private static BitmapSource? Load(string path, int size, SIIGBF flags, out bool pending)
+    {
+        pending = false;
         IntPtr hBitmap = IntPtr.Zero;
         IShellItemImageFactory? factory = null;
         try
@@ -107,8 +120,9 @@ public static class IconLoader
             factory.GetImage(new NativeMethods.SIZE { cx = size, cy = size }, flags, out hBitmap);
             return ToBitmapSource(hBitmap);
         }
-        catch
+        catch (Exception ex)
         {
+            pending = ex.HResult == unchecked((int)0x8000000A);
             return null;
         }
         finally

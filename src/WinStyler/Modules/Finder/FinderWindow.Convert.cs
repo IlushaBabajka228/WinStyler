@@ -12,7 +12,7 @@ public partial class FinderWindow
     /// <summary>Файлы выделения, если для них есть хоть один вариант конвертации.</summary>
     private static List<string>? ConvertibleFiles(List<FileEntry> sel)
     {
-        if (sel.Count == 0 || sel.Any(s => s.IsFolder || s.IsDrive || s.IsTrashed || Places.IsVirtual(s.Path))) return null;
+        if (sel.Count == 0 || sel.Any(s => s.IsFolder || s.IsDrive || s.IsTrashed || s.IsArchived || Places.IsVirtual(s.Path))) return null;
         var files = sel.Select(s => s.Path).ToList();
         return Converter.TargetsFor(files).Count > 0 ? files : null;
     }

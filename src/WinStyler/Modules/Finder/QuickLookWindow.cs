@@ -8,7 +8,9 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shell;
+using WinStyler.Core.Archives;
 using WinStyler.Core.Controls;
+using WinStyler.Core.Icons;
 using WinStyler.Core.Platform;
 using WinStyler.Core.Settings;
 using WinStyler.Core.Theming;
@@ -76,6 +78,13 @@ public sealed class QuickLookWindow : Window
         _openButton.Click += (_, _) =>
         {
             if (_entry == null) return;
+            if (_entry.IsArchived || _entry.IsArchiveFile)
+            {
+                var archived = _entry;
+                Close();
+                _owner.Open(archived);
+                return;
+            }
             if (_entry.IsFolder)
             {
                 // Папку — открываем прямо здесь, в Проводнике.
@@ -128,6 +137,7 @@ public sealed class QuickLookWindow : Window
         PreviewKeyDown += OnKey;
         Closed += (_, _) => StopMedia();
         Closed += (_, _) => _folderView?.Cancel();
+        Closed += (_, _) => ForgetExtracted();
     }
 
     private void OnKey(object sender, KeyEventArgs e)
@@ -157,16 +167,71 @@ public sealed class QuickLookWindow : Window
         StopMedia();
         _folderView?.Cancel();
         _folderView = null;
+        ForgetExtracted();
         _title.Text = entry.Name;
         _subtitle.Text = entry.IsFolder ? entry.Kind : $"{entry.Kind} — {entry.SizeText}";
         _openButton.Visibility = entry.IsTrashed ? Visibility.Collapsed : Visibility.Visible;
 
+        if (entry.IsArchived) ShowArchived(entry, token);
+        else ShowContent(entry, token);
+    }
+
+    private void ShowContent(FileEntry entry, int token)
+    {
         string ext = entry.Extension;
         if (entry.IsFolder) _body.Content = _folderView = new QuickLookFolder(entry, _owner, Close);
         else if (ImageExt.Contains(ext)) ShowImage(entry, token);
         else if (MediaExt.Contains(ext)) ShowMedia(entry, token);
         else if (TextExt.Contains(ext) || (ext.Length == 0 && entry.Size is >= 0 and < 2_000_000)) ShowText(entry, token);
         else ShowInfo(entry, token);
+    }
+
+    // ----- Файл внутри архива: распаковываем только его, во временную папку -----
+
+    private const long ArchivedPreviewLimit = 200_000_000;
+    private CancellationTokenSource? _extractCts;
+    private string? _extracted;
+
+    private async void ShowArchived(FileEntry entry, int token)
+    {
+        var node = entry.Archived!;
+        if (node.IsFolder)
+        {
+            _body.Content = InfoPanel(entry, token, $"{FileOperations.Plural(node.FileCount, L.T("файл"), L.T("файла"), L.T("файлов"))}, {FileOperations.FormatSize(node.Size)}");
+            return;
+        }
+        string ext = entry.Extension;
+        bool previewable = ImageExt.Contains(ext) || MediaExt.Contains(ext) || TextExt.Contains(ext) || IconLoader.ThumbnailExtensions.Contains(ext) ||
+                           ext.Length == 0 && node.Size < 2_000_000;
+        if (!ArchivePath.TrySplit(entry.Path, out var archive, out var inner)) return;
+        bool locked = node.Entry!.Encrypted && !ArchivePasswords.IsKnown(archive);
+        _body.Content = InfoPanel(entry, token,
+            locked ? L.T("Файл защищён паролем. Откройте его, чтобы ввести пароль.")
+            : previewable && node.Size > ArchivedPreviewLimit ? L.T("Файл слишком большой для просмотра прямо из архива.") : null);
+        if (!previewable || locked || node.Size > ArchivedPreviewLimit) return;
+
+        var cts = _extractCts = new CancellationTokenSource();
+        string dir = _extracted = ArchiveTemp.NewFolder();
+        string? file = null;
+        try
+        {
+            file = await Task.Run(() =>
+            {
+                var index = ArchiveCache.Get(archive, cts.Token);
+                return ArchiveExtractor.Extract(index, ArchiveExtractor.Select(index, new[] { inner }), dir, null, new ArchiveProgress(), cts.Token).Created.FirstOrDefault();
+            });
+        }
+        catch { /* остаются значок и сведения */ }
+        if (token == _token && IsVisible && file != null) ShowContent(FileEntry.From(new FileInfo(file)), token);
+        else if (token != _token || !IsVisible) _ = Task.Run(() => ArchiveTemp.Delete(dir)); // уже смотрят другое
+    }
+
+    private void ForgetExtracted()
+    {
+        _extractCts?.Cancel();
+        _extractCts = null;
+        if (_extracted is { } dir) _ = Task.Run(() => ArchiveTemp.Delete(dir));
+        _extracted = null;
     }
 
     // ----- Картинка -----
@@ -331,7 +396,7 @@ public sealed class QuickLookWindow : Window
     {
         var img = new Image { Width = 220, Height = 220, Source = entry.Icon, Margin = new Thickness(0, 0, 0, 18) };
         RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-        if (!entry.IsFolder)
+        if (!entry.IsFolder && !entry.IsArchived)
             _ = FinderIcons.ThumbnailAsync(entry.Path, 512).ContinueWith(t =>
             {
                 if (token == _token && t.Result != null) img.Source = t.Result;
@@ -347,7 +412,14 @@ public sealed class QuickLookWindow : Window
         if (note != null) details.Text += "\n\n" + note;
         sp.Children.Add(details);
 
-        if (entry.IsFolder && !entry.IsDrive)
+        if (entry.IsArchiveFile)
+            _ = Task.Run(() => ArchiveCache.Get(entry.Path)).ContinueWith(t =>
+            {
+                if (token == _token && t.IsCompletedSuccessfully)
+                    details.Text += "\n" + L.F("Внутри {0}, {1}", FileOperations.Plural(t.Result.FileCount, L.T("файл"), L.T("файла"), L.T("файлов")), FileOperations.FormatSize(t.Result.TotalSize));
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+
+        if (entry.IsFolder && !entry.IsDrive && !entry.IsArchived)
         {
             // Сколько внутри — считаем в фоне.
             _ = Task.Run(() =>

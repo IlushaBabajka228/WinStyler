@@ -1,7 +1,5 @@
 ﻿using System.IO;
-using System.IO.Compression;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using WinStyler.Core.Platform;
@@ -11,7 +9,7 @@ namespace WinStyler.Modules.Finder;
 
 /// <summary>
 /// Быстрые действия над файлами — то, ради чего в Проводнике Windows приходится ставить сторонние программы:
-/// архивы с нормальной кириллицей, поворот и конвертация картинок, обои в один клик.
+/// поворот и конвертация картинок, обои в один клик.
 /// </summary>
 public static class QuickActions
 {
@@ -21,75 +19,6 @@ public static class QuickActions
     };
 
     public static bool IsImage(string path) => ImageExt.Contains(Path.GetExtension(path));
-    public static bool IsZip(string path) => Path.GetExtension(path).Equals(".zip", StringComparison.OrdinalIgnoreCase);
-
-    static QuickActions() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-
-    // ----- Архивы -----
-
-    /// <summary>Сжать в ZIP рядом с файлами. Одно имя — "Имя.zip", несколько — "Архив.zip".</summary>
-    public static Task<string> Compress(IReadOnlyList<string> paths) => Task.Run(() =>
-    {
-        string dir = Path.GetDirectoryName(paths[0].TrimEnd('\\'))!;
-        string baseName = paths.Count == 1 ? Path.GetFileNameWithoutExtension(paths[0].TrimEnd('\\')) : L.T("Архив");
-        string zip = Path.Combine(dir, FileOperations.UniqueName(dir, baseName, ".zip"));
-
-        using var archive = ZipFile.Open(zip, ZipArchiveMode.Create, Encoding.UTF8);
-        foreach (var p in paths)
-        {
-            if (File.Exists(p))
-                archive.CreateEntryFromFile(p, Path.GetFileName(p), CompressionLevel.Optimal);
-            else if (Directory.Exists(p))
-            {
-                string root = Path.GetFileName(p.TrimEnd('\\'));
-                archive.CreateEntry(root + "/");
-                foreach (var f in Directory.EnumerateFileSystemEntries(p, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 }))
-                {
-                    string rel = root + "/" + Path.GetRelativePath(p, f).Replace('\\', '/');
-                    if (Directory.Exists(f)) archive.CreateEntry(rel + "/");
-                    else
-                    {
-                        try { archive.CreateEntryFromFile(f, rel, CompressionLevel.Optimal); }
-                        catch { /* занятый системой файл пропускаем */ }
-                    }
-                }
-            }
-        }
-        return zip;
-    });
-
-    /// <summary>
-    /// Распаковать в папку рядом. Имена без флага UTF-8 читаем в кодировке 866 —
-    /// так их пишет "Сжатая папка" Windows, и кириллица не превращается в кракозябры.
-    /// </summary>
-    public static Task<string> Extract(string zip) => Task.Run(() =>
-    {
-        string dir = Path.GetDirectoryName(zip)!;
-        using var archive = ZipFile.Open(zip, ZipArchiveMode.Read, Encoding.GetEncoding(866));
-
-        // В архиве ровно одна папка верхнего уровня (и её ещё нет рядом) — распаковываем как есть, без лишней вложенности.
-        var tops = archive.Entries.Select(e => e.FullName.Replace('\\', '/').Split('/')[0]).Distinct().ToList();
-        bool single = tops.Count == 1 && tops[0].Length > 0
-                      && archive.Entries.Any(e => e.FullName.Replace('\\', '/').StartsWith(tops[0] + "/"))
-                      && !Directory.Exists(Path.Combine(dir, tops[0])) && !File.Exists(Path.Combine(dir, tops[0]));
-        string target = single ? dir : Path.Combine(dir, FileOperations.UniqueName(dir, Path.GetFileNameWithoutExtension(zip)));
-        Directory.CreateDirectory(target);
-
-        string root = Path.GetFullPath(target).TrimEnd('\\') + "\\";
-        foreach (var entry in archive.Entries)
-        {
-            string dest = Path.GetFullPath(Path.Combine(target, entry.FullName.Replace('/', '\\')));
-            if (!dest.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue; // защита от "..\" в архиве
-            if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\'))
-            {
-                Directory.CreateDirectory(dest);
-                continue;
-            }
-            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-            if (!File.Exists(dest)) entry.ExtractToFile(dest);
-        }
-        return single ? Path.Combine(dir, tops[0]) : target;
-    });
 
     // ----- Картинки -----
 

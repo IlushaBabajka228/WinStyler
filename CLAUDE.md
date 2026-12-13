@@ -40,6 +40,10 @@ Dock и строка меню в стиле macOS для Windows. WPF, .NET 8 (`
 - Поиск находит любой exe на диске: `Core/Platform/ExeIndex.cs` (App Paths, PATH, Program Files, Steam и папки игр).
 - `WinStyler.exe --start` / `--spotlight` открывают «Пуск» / поиск в запущенной копии — так и тестировать (хук пропускает инжектированный Win).
 - `Finder/ExplorerRedirect.cs` — окна Проводника Windows из других программ («Показать в папке») открываются в нашем; системные места остаются в Windows.
+- Архивы в Проводнике (ZIP как папка): движок `Core/Archives` (свой разбор и запись ZIP, 7z/RAR/TAR только чтение через Windows `archiveint.dll`), окно — `Finder/FinderWindow.Archive.cs`, диалоги `ArchiveDialogs.cs`, фон и отмена `ArchiveJobs.cs`, буфер и перетаскивание наружу `ArchiveDataObject.cs`.
+  - Путь внутри архива — продолжение пути: `C:\…\a.zip\Папка\x.txt`. Для родителя и показа брать `FolderAbove`/`Shown`, а не `Directory.GetParent`: архив в архиве лежит во временной папке.
+  - Правка архива: рядом пишется `~имя.*.wstmp`, проверяется и только потом заменяет оригинал. Любая новая правка — только через `ArchiveEditor`.
+  - Проверка движка: `dotnet run --project tools/archivetest -c Release` (аргумент `big` — архив больше 4 ГБ, нужно ~5 ГБ места).
 - `Modules/Cleaner` — очистка диска (Spotify\Data — отдельный пункт, выключен: там скачанная музыка).
 - Dock: выбор окна с миниатюрами DWM (`Docking/WindowPicker.cs`), выезжает в полноэкранных программах, Корзину можно убрать.
 - Строка меню: автоскрытие, 12-часовой формат (`Shell.FormatTime`). Core: `AutoScroll` (нажатие колеса), `DragGhost` (картинка при перетаскивании), `MacDialog.Prompt`.
@@ -116,3 +120,6 @@ v0.4.0:
   WinStyler.OpenSettings), чтобы программа сама вернула панель задач. Принудительно (taskkill) — только если за 10 с не закрылась.
 - Иконка: `installer\make-icon.ps1 <out.ico>` рисует src\WinStyler\WinStyler.ico.
 - Удаление: настройки в %APPDATA%\WinStyler удаляются только если пользователь согласится (в тихом режиме — остаются).
+
+## Уроки проекта
+@.claude/lessons.md

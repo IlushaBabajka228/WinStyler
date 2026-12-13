@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
+using WinStyler.Core.Archives;
 using WinStyler.Core.Controls;
 using WinStyler.Core.Platform;
 using WinStyler.Core.Settings;
@@ -17,7 +18,8 @@ namespace WinStyler.Modules.Finder;
 /// <summary>
 /// Проводник в стиле Finder из macOS.
 /// Этот файл — навигация, загрузка папок, боковая панель и строка пути;
-/// виды и выделение — в FinderWindow.Views.cs; действия с файлами — в FinderWindow.Actions.cs.
+/// виды и выделение — в FinderWindow.Views.cs; действия с файлами — в FinderWindow.Actions.cs;
+/// архивы — в FinderWindow.Archive.cs.
 /// </summary>
 public partial class FinderWindow : Window
 {
@@ -88,6 +90,7 @@ public partial class FinderWindow : Window
         SettingsStore.Changed += OnSettingsChanged;
         Closed += (_, _) =>
         {
+            _closed = true;
             SettingsStore.Changed -= OnSettingsChanged;
             _loadCts?.Cancel();
             _searchCts?.Cancel();
@@ -260,7 +263,7 @@ public partial class FinderWindow : Window
         {
             path = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
             if (path.Length == 2 && path[1] == ':') path += "\\";
-            if (!Directory.Exists(path))
+            if (!Directory.Exists(path) && !ArchivePath.IsInArchive(path))
             {
                 Alert(L.F("Папка «{0}» не найдена.", path));
                 return;
@@ -322,15 +325,15 @@ public partial class FinderWindow : Window
             Navigate(Places.Computer, select: cur);
             return;
         }
-        if (Directory.GetParent(cur.TrimEnd('\\'))?.FullName is { } parent) Navigate(parent, select: cur);
+        if (FolderAbove(cur) is { } parent) Navigate(parent, select: NestedOrigin.GetValueOrDefault(cur, cur));
     }
 
     /// <summary>Возвращаясь назад, выделяем папку, из которой пришли — как в macOS.</summary>
     private static string? ChildOf(string parent, string child)
     {
         if (parent == Places.Computer) return Path.GetPathRoot(child);
-        var p = Directory.GetParent(child.TrimEnd('\\'))?.FullName;
-        return p != null && Places.Same(p, parent) ? child : null;
+        var p = FolderAbove(child);
+        return p != null && Places.Same(p, parent) ? NestedOrigin.GetValueOrDefault(child, child) : null;
     }
 
     private void Back_Click(object sender, RoutedEventArgs e) => GoBack();
@@ -365,7 +368,8 @@ public partial class FinderWindow : Window
         catch (Exception ex)
         {
             list = new();
-            error = ex is UnauthorizedAccessException ? L.T("Нет доступа к этой папке.") : ex.Message;
+            error = ArchivePath.IsInArchive(path) ? ArchiveErrors.Describe(ex)
+                : ex is UnauthorizedAccessException ? L.T("Нет доступа к этой папке.") : ex.Message;
         }
         if (cts.IsCancellationRequested || !ReferenceEquals(path, _path) || IsSearching) return;
 
@@ -376,6 +380,7 @@ public partial class FinderWindow : Window
             foreach (var e in _items) e.IsSelected = keep.Contains(e.Path);
         if (select != null)
             foreach (var e in _items) e.IsSelected = Places.Same(e.Path, select);
+        TakeSelection(_items);
         // После удаления выделяем то, что встало на место удалённого.
         if (_selectIndexAfterLoad >= 0 && _items.Count > 0 && !_items.Any(i => i.IsSelected))
             _items[Math.Min(_selectIndexAfterLoad, _items.Count - 1)].IsSelected = true;
@@ -445,6 +450,8 @@ public partial class FinderWindow : Window
             return list;
         }
 
+        if (ArchivePath.TrySplit(path, out var archive, out var inner)) return EnumerateArchive(archive, inner, ct);
+
         var options = new EnumerationOptions
         {
             IgnoreInaccessible = true,
@@ -457,6 +464,7 @@ public partial class FinderWindow : Window
             ct.ThrowIfCancellationRequested();
             // Как в macOS: ".cache", ".nuget" и т.п. — служебные, показываем вместе со скрытыми.
             if (!hidden && info.Name.StartsWith('.')) continue;
+            if (info.Name.EndsWith(".wstmp", StringComparison.OrdinalIgnoreCase)) continue; // недописанный файл из архива
             try { list.Add(FileEntry.From(info)); }
             catch { /* файл исчез прямо во время чтения */ }
         }
@@ -545,7 +553,9 @@ public partial class FinderWindow : Window
         if (Places.IsVirtual(path)) return;
         try
         {
-            _watcher = new FileSystemWatcher(path)
+            // Архив — это один файл: следим за ним, а не за папкой.
+            bool archive = ArchivePath.TrySplit(path, out var file, out _);
+            _watcher = new FileSystemWatcher(archive ? Path.GetDirectoryName(file)! : path, archive ? Path.GetFileName(file) : "*")
             {
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.Size | NotifyFilters.LastWrite,
                 IncludeSubdirectories = false,
@@ -579,8 +589,8 @@ public partial class FinderWindow : Window
         Title = title;
         BackButton.IsEnabled = _back.Count > 0;
         ForwardButton.IsEnabled = _forward.Count > 0;
-        NewFolderButton.IsEnabled = !Places.IsVirtual(folder) && !IsSearching;
-        TitleIcon.Source = IsSearching || Places.IsVirtual(folder) ? null : FolderArt.For(Places.GlyphFor(folder));
+        NewFolderButton.IsEnabled = CanWriteHere;
+        TitleIcon.Source = IsSearching || Places.IsVirtual(folder) ? null : FolderArt.For(GlyphOf(folder));
         TitleIcon.Visibility = TitleIcon.Source == null ? Visibility.Collapsed : Visibility.Visible;
         HighlightSidebar(folder);
         BuildPathBar(folder);
@@ -603,7 +613,7 @@ public partial class FinderWindow : Window
         };
         host.MouseRightButtonUp += (_, e) =>
         {
-            string path = FindSegment(e.OriginalSource)?.Tag as string ?? CurrentFolder;
+            string path = Shown(FindSegment(e.OriginalSource)?.Tag as string ?? CurrentFolder);
             var selected = Pane.Where(x => x.IsSelected).Select(x => x.Path).ToList();
             var m = new MacMenu()
                 .Item(L.T("Скопировать путь"), () => Clipboard.SetText(path));
@@ -629,9 +639,8 @@ public partial class FinderWindow : Window
         if (Places.IsVirtual(folder)) parts.Add((folder, Places.DisplayName(folder)));
         else
         {
-            var dir = new DirectoryInfo(folder);
-            for (var d = dir; d != null; d = d.Parent)
-                parts.Insert(0, (d.FullName, d.Parent == null ? Places.DriveLabel(d.FullName) : d.Name));
+            for (string? d = folder; d != null; d = FolderAbove(d))
+                parts.Insert(0, (d, FolderAbove(d) == null ? Places.DriveLabel(d) : Path.GetFileName(d.TrimEnd('\\'))));
         }
 
         for (int i = 0; i < parts.Count; i++)
@@ -647,7 +656,7 @@ public partial class FinderWindow : Window
             var seg = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent, Cursor = Cursors.Hand, Tag = p };
             seg.Children.Add(new Image
             {
-                Source = i == 0 && p != Places.Computer ? null : FolderArt.For(Places.GlyphFor(p)),
+                Source = i == 0 && p != Places.Computer ? null : FolderArt.For(GlyphOf(p)),
                 Width = 14, Height = 14, Margin = new Thickness(0, 0, 4, 0),
                 Visibility = i == 0 ? Visibility.Collapsed : Visibility.Visible,
             });
@@ -695,6 +704,7 @@ public partial class FinderWindow : Window
         }
         StatusText.Text = text;
         UpdateTrashBar();
+        UpdateArchiveBar();
     }
 
     // =====================================================================
@@ -840,7 +850,7 @@ public partial class FinderWindow : Window
         {
             // На тег — поставить тег перетаскиваемым файлам.
             e.Effects = tag != null
-                ? (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } ? DragDropEffects.Link : DragDropEffects.None)
+                ? (_archiveDrag == null && e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } ? DragDropEffects.Link : DragDropEffects.None)
                 : DropEffectFor(e, path);
             item.SetResourceReference(Border.BackgroundProperty, "Theme.SidebarSelected");
             e.Handled = true;
@@ -852,7 +862,7 @@ public partial class FinderWindow : Window
             HighlightSidebar(CurrentFolder);
             if (tag is { } t)
             {
-                if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
+                if (_archiveDrag == null && e.Data.GetData(DataFormats.FileDrop) is string[] files)
                 {
                     var need = files.Where(f => !TagStore.Get(f).Contains(t)).ToList();
                     if (need.Count > 0) TagStore.Toggle(need, t);
@@ -967,7 +977,7 @@ public partial class FinderWindow : Window
     private void ShowGoTo()
     {
         GoToBar.Visibility = Visibility.Visible;
-        GoToText.Text = CurrentFolder == Places.Computer ? "" : CurrentFolder;
+        GoToText.Text = CurrentFolder == Places.Computer ? "" : Shown(CurrentFolder);
         GoToText.Focus();
         GoToText.SelectAll();
     }
@@ -986,8 +996,7 @@ public partial class FinderWindow : Window
             string target = Environment.ExpandEnvironmentVariables(GoToText.Text.Trim().Trim('"'));
             GoToBar.Visibility = Visibility.Collapsed;
             ContentHost.Focus();
-            if (File.Exists(target)) Navigate(Path.GetDirectoryName(target)!, select: target);
-            else Navigate(target);
+            GoToPath(target);
         }
     }
 

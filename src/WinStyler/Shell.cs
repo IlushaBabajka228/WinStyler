@@ -58,6 +58,7 @@ public static class Shell
         WindowWatcher.Start();
         ToastPlacement.Start();
         Core.Controls.AutoScroll.Install();
+        Task.Run(Core.Archives.ArchiveTemp.CleanUp); // файлы, открытые из архивов в прошлый раз
 
         _menuBar = new MenuBarWindow();
         _menuBar.Show();
@@ -146,6 +147,7 @@ public static class Shell
     public static void Exit()
     {
         EmergencyCleanup();
+        Modules.Finder.ArchiveJobs.CancelAll();
         Modules.Finder.Finder.CloseAll();
         _settings?.Close();
         _dock?.Close();

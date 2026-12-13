@@ -30,6 +30,7 @@ WinStyler hides the Windows taskbar and gives you a glassy Dock with springy ani
 - Colour tags, "Recents", folder sizes, info panel, batch rename, spring-loaded folders, drag image while dragging
 - Its own Trash: restore, delete forever, empty
 - Disk menu and Windows context-menu items, restyled to match
+- **Archives**: open ZIP files like folders, add, rename, delete and extract files inside; 7z, RAR and TAR open read-only
 - **Quick actions**: ZIP, rotate or convert images, set as wallpaper
 - **Converter**: Word/Excel/PowerPoint → PDF (print or compact), PDF → Word, images → PNG/JPEG/BMP/TIFF/GIF/ICO/PDF, many images → one PDF, audio/video conversion
 - Opens instead of Windows Explorer: from the Dock, with **Win+E** (can be turned off), and when other apps ask to "Show in folder"

@@ -18,9 +18,77 @@ namespace WinStyler.Core.Controls;
 public sealed class MacDialog : Window
 {
     private bool _result;
+    private int _choice = -1;
     private readonly TextBox? _input;
+    private readonly PasswordBox? _password;
+    private readonly CheckBox? _check;
 
-    private MacDialog(string title, string text, string ok, string? cancel, bool destructive, string? input = null)
+    private MacDialog(string title, string text, string ok, string? cancel, bool destructive, string? input = null, bool password = false)
+        : this(title, text, password ? 340 : 300)
+    {
+        var panel = _panel;
+        if (input != null)
+        {
+            _input = new TextBox { Text = input };
+            AddField(_input);
+            _input.SetResourceReference(System.Windows.Controls.Primitives.TextBoxBase.CaretBrushProperty, "Glass.Text");
+            _input.SetResourceReference(System.Windows.Controls.Primitives.TextBoxBase.SelectionBrushProperty, "Theme.Accent");
+            Loaded += (_, _) => { _input.Focus(); _input.SelectAll(); };
+        }
+        if (password)
+        {
+            _password = new PasswordBox();
+            AddField(_password);
+            _password.SetResourceReference(PasswordBox.CaretBrushProperty, "Glass.Text");
+            _password.SetResourceReference(PasswordBox.SelectionBrushProperty, "Theme.Accent");
+            Loaded += (_, _) => _password.Focus();
+        }
+
+        var buttons = ButtonRow();
+        if (cancel != null) buttons.Children.Add(MakeButton(cancel, primary: false, destructive: false, () => Finish(false)));
+        buttons.Children.Add(MakeButton(ok, primary: true, destructive, () => Finish(true)));
+        panel.Children.Add(buttons);
+
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape) { Finish(false); e.Handled = true; }
+            else if (e.Key == Key.Enter) { Finish(true); e.Handled = true; }
+        };
+    }
+
+    /// <summary>Вопрос с несколькими ответами: главный — последний (справа). Esc — ни один.</summary>
+    private MacDialog(string title, string text, IReadOnlyList<string> choices, string? check) : this(title, text, 440)
+    {
+        if (check != null)
+        {
+            _check = new CheckBox { Style = (Style)Application.Current.FindResource("MacToggle") };
+            var row = new DockPanel { Margin = new Thickness(0, 14, 0, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand };
+            DockPanel.SetDock(_check, Dock.Right);
+            row.Children.Add(_check);
+            var label = new TextBlock { Text = check, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+            label.SetResourceReference(TextBlock.ForegroundProperty, "Glass.Text");
+            label.MouseLeftButtonUp += (_, _) => _check.IsChecked = _check.IsChecked != true;
+            row.Children.Add(label);
+            _panel.Children.Add(row);
+        }
+        var buttons = ButtonRow();
+        for (int i = 0; i < choices.Count; i++)
+        {
+            int index = i;
+            buttons.Children.Add(MakeButton(choices[i], primary: i == choices.Count - 1, destructive: false, () => { _choice = index; Finish(true); }));
+        }
+        _panel.Children.Add(buttons);
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape) { Finish(false); e.Handled = true; }
+            else if (e.Key == Key.Enter) { _choice = choices.Count - 1; Finish(true); e.Handled = true; }
+        };
+    }
+
+    private readonly StackPanel _panel;
+
+    /// <summary>Общее для всех видов: само окно, заголовок и пояснение.</summary>
+    private MacDialog(string title, string text, double width)
     {
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
@@ -34,7 +102,7 @@ public sealed class MacDialog : Window
         Title = title;
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
 
-        var panel = new StackPanel { Width = 300, Margin = new Thickness(20, 18, 20, 16) };
+        var panel = _panel = new StackPanel { Width = width, Margin = new Thickness(20, 18, 20, 16) };
         var head = new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, FontSize = 13.5, TextWrapping = TextWrapping.Wrap };
         head.SetResourceReference(TextBlock.ForegroundProperty, "Glass.Text");
         panel.Children.Add(head);
@@ -45,37 +113,30 @@ public sealed class MacDialog : Window
             panel.Children.Add(body);
         }
 
-        if (input != null)
-        {
-            _input = new TextBox { Text = input, FontSize = 13, Padding = new Thickness(7, 5, 7, 5), Margin = new Thickness(0, 12, 0, 0), BorderThickness = new Thickness(1) };
-            _input.SetResourceReference(BackgroundProperty, "Glass.Control");
-            _input.SetResourceReference(ForegroundProperty, "Glass.Text");
-            _input.SetResourceReference(BorderBrushProperty, "Glass.Separator");
-            _input.SetResourceReference(System.Windows.Controls.Primitives.TextBoxBase.CaretBrushProperty, "Glass.Text");
-            _input.SetResourceReference(System.Windows.Controls.Primitives.TextBoxBase.SelectionBrushProperty, "Theme.Accent");
-            panel.Children.Add(_input);
-            Loaded += (_, _) => { _input.Focus(); _input.SelectAll(); };
-        }
-
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
-        if (cancel != null) buttons.Children.Add(MakeButton(cancel, primary: false, destructive: false, () => Finish(false)));
-        buttons.Children.Add(MakeButton(ok, primary: true, destructive, () => Finish(true)));
-        panel.Children.Add(buttons);
-
         var chrome = new Border { Child = panel };
         chrome.SetResourceReference(Border.BackgroundProperty, "Glass.MenuTint");
         Content = chrome;
 
-        PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Escape) { Finish(false); e.Handled = true; }
-            else if (e.Key == Key.Enter) { Finish(true); e.Handled = true; }
-        };
         Loaded += (_, _) =>
         {
             panel.Opacity = 0;
             panel.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)));
         };
+    }
+
+    private static StackPanel ButtonRow() =>
+        new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
+
+    private void AddField(Control field)
+    {
+        field.FontSize = 13;
+        field.Padding = new Thickness(7, 5, 7, 5);
+        field.Margin = new Thickness(0, 12, 0, 0);
+        field.BorderThickness = new Thickness(1);
+        field.SetResourceReference(BackgroundProperty, "Glass.Control");
+        field.SetResourceReference(ForegroundProperty, "Glass.Text");
+        field.SetResourceReference(BorderBrushProperty, "Glass.Separator");
+        _panel.Children.Add(field);
     }
 
     private Border MakeButton(string text, bool primary, bool destructive, Action click)
@@ -153,4 +214,22 @@ public sealed class MacDialog : Window
     /// <summary>Просто сообщение с кнопкой «ОК».</summary>
     public static void Alert(Window? owner, string title, string text = "") =>
         Run(owner, new MacDialog(title, text, L.T("ОК"), null, false));
+
+    /// <summary>Спросить пароль. null — отменили или ничего не ввели.</summary>
+    public static string? Password(Window? owner, string title, string text, string ok)
+    {
+        var d = new MacDialog(title, text, ok, L.T("Отмена"), false, password: true);
+        return Run(owner, d) && d._password!.Password.Length > 0 ? d._password.Password : null;
+    }
+
+    /// <summary>
+    /// Вопрос с несколькими ответами; возвращает номер нажатой кнопки или -1 (Esc). Главная кнопка — последняя.
+    /// <paramref name="check"/> — подпись переключателя под текстом («Применить ко всем»).
+    /// </summary>
+    public static (int Choice, bool Checked) Choose(Window? owner, string title, string text, IReadOnlyList<string> choices, string? check = null)
+    {
+        var d = new MacDialog(title, text, choices, check);
+        Run(owner, d);
+        return (d._choice, d._check?.IsChecked == true);
+    }
 }
