@@ -82,6 +82,14 @@ public sealed class AppSettings
     public WindowsSettings Windows { get; set; } = new();
     public ExplorerSettings Explorer { get; set; } = new();
     public StartSettings Start { get; set; } = new();
+    public OptimizerSettings Optimizer { get; set; } = new();
+}
+
+/// <summary>Windows Optimizer. Сама история изменений — в optimizer-history.json.</summary>
+public sealed class OptimizerSettings
+{
+    /// <summary>Рекомендации, которые попросили больше не показывать.</summary>
+    public List<string> Dismissed { get; set; } = new();
 }
 
 /// <summary>Общее оформление — применяется ко всем модулям.</summary>

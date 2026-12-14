@@ -21,10 +21,10 @@ public sealed class MacDialog : Window
     private int _choice = -1;
     private readonly TextBox? _input;
     private readonly PasswordBox? _password;
-    private readonly CheckBox? _check;
+    private readonly List<CheckBox> _checks = new();
 
-    private MacDialog(string title, string text, string ok, string? cancel, bool destructive, string? input = null, bool password = false)
-        : this(title, text, password ? 340 : 300)
+    private MacDialog(string title, string text, string ok, string? cancel, bool destructive, string? input = null, bool password = false, IReadOnlyList<(string Label, bool On)>? checks = null)
+        : this(title, text, checks != null ? 400 : password ? 340 : 300)
     {
         var panel = _panel;
         if (input != null)
@@ -44,6 +44,8 @@ public sealed class MacDialog : Window
             Loaded += (_, _) => _password.Focus();
         }
 
+        foreach (var (label, on) in checks ?? Array.Empty<(string, bool)>()) AddCheck(label, on);
+
         var buttons = ButtonRow();
         if (cancel != null) buttons.Children.Add(MakeButton(cancel, primary: false, destructive: false, () => Finish(false)));
         buttons.Children.Add(MakeButton(ok, primary: true, destructive, () => Finish(true)));
@@ -59,18 +61,7 @@ public sealed class MacDialog : Window
     /// <summary>Вопрос с несколькими ответами: главный — последний (справа). Esc — ни один.</summary>
     private MacDialog(string title, string text, IReadOnlyList<string> choices, string? check) : this(title, text, 440)
     {
-        if (check != null)
-        {
-            _check = new CheckBox { Style = (Style)Application.Current.FindResource("MacToggle") };
-            var row = new DockPanel { Margin = new Thickness(0, 14, 0, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand };
-            DockPanel.SetDock(_check, Dock.Right);
-            row.Children.Add(_check);
-            var label = new TextBlock { Text = check, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-            label.SetResourceReference(TextBlock.ForegroundProperty, "Glass.Text");
-            label.MouseLeftButtonUp += (_, _) => _check.IsChecked = _check.IsChecked != true;
-            row.Children.Add(label);
-            _panel.Children.Add(row);
-        }
+        if (check != null) AddCheck(check, false);
         var buttons = ButtonRow();
         for (int i = 0; i < choices.Count; i++)
         {
@@ -108,9 +99,14 @@ public sealed class MacDialog : Window
         panel.Children.Add(head);
         if (!string.IsNullOrEmpty(text))
         {
-            var body = new TextBlock { Text = text, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+            var body = new TextBlock { Text = text, FontSize = 12, TextWrapping = TextWrapping.Wrap };
             body.SetResourceReference(TextBlock.ForegroundProperty, "Glass.SubText");
-            panel.Children.Add(body);
+            // Длинный список (например, что удаляем) прокручивается, а кнопки всегда остаются на экране.
+            panel.Children.Add(new ScrollViewer
+            {
+                Content = body, MaxHeight = 320, Margin = new Thickness(0, 6, 0, 0), Focusable = false,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            });
         }
 
         var chrome = new Border { Child = panel };
@@ -126,6 +122,22 @@ public sealed class MacDialog : Window
 
     private static StackPanel ButtonRow() =>
         new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
+
+    /// <summary>Переключатель под текстом; нажимается и подпись.</summary>
+    private void AddCheck(string text, bool on)
+    {
+        var box = new CheckBox { Style = (Style)Application.Current.FindResource("MacToggle"), IsChecked = on };
+        System.Windows.Automation.AutomationProperties.SetName(box, text);
+        _checks.Add(box);
+        var row = new DockPanel { Margin = new Thickness(0, 14, 0, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand };
+        DockPanel.SetDock(box, Dock.Right);
+        row.Children.Add(box);
+        var label = new TextBlock { Text = text, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 12, 0) };
+        label.SetResourceReference(TextBlock.ForegroundProperty, "Glass.Text");
+        label.MouseLeftButtonUp += (_, _) => box.IsChecked = box.IsChecked != true;
+        row.Children.Add(label);
+        _panel.Children.Add(row);
+    }
 
     private void AddField(Control field)
     {
@@ -202,6 +214,13 @@ public sealed class MacDialog : Window
     public static bool Confirm(Window? owner, string title, string text, string ok, bool destructive = false, string? cancel = null) =>
         Run(owner, new MacDialog(title, text, ok, cancel ?? L.T("Отмена"), destructive));
 
+    /// <summary>Подтверждение с переключателями. null — отменили, иначе — какие включены.</summary>
+    public static bool[]? Confirm(Window? owner, string title, string text, string ok, bool destructive, IReadOnlyList<(string Label, bool On)> checks)
+    {
+        var d = new MacDialog(title, text, ok, L.T("Отмена"), destructive, checks: checks);
+        return Run(owner, d) ? d._checks.Select(c => c.IsChecked == true).ToArray() : null;
+    }
+
     /// <summary>Спросить строку (например, название). null — отменили или ввели пустое.</summary>
     public static string? Prompt(Window? owner, string title, string initial, string ok)
     {
@@ -230,6 +249,6 @@ public sealed class MacDialog : Window
     {
         var d = new MacDialog(title, text, choices, check);
         Run(owner, d);
-        return (d._choice, d._check?.IsChecked == true);
+        return (d._choice, d._checks.Count > 0 && d._checks[0].IsChecked == true);
     }
 }

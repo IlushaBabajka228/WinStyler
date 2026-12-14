@@ -57,7 +57,7 @@ Dock и строка меню в стиле macOS для Windows. WPF, .NET 8 (`
 - Автоскрытие строки меню: анимация по `CompositionTarget.Rendering`, таймер (Render, 16 мс) только проверяет курсор; время — Stopwatch. Проверять скриптом, который двигает курсор `SetCursorPos` и пишет `GetWindowRect` (строка не должна «дышать» 0↔−3).
 - Строка меню у любого края: `MenuBar.Position` (DockPosition, по умолчанию Top). Всё положение — через `Place(hidden)` от `BaseRect()` (экран; без видимой панели задач Windows, если строка не прячется), автоскрытие — сдвиг за свой край. Слева/справа (`SideWidth` 46) — столбик: `ApplyOrientation`, стиль `MenuBarItemV`, `Orient(button)` переводит отступы; длинные надписи поворачивает `MenuBar/SidewaysBox` (LayoutTransform при бесконечной высоте ужимает текст до «Win…»). Панели — `FlyoutWindow.ShowFrom(left/top/right/bottom, slide)`, меню — `MacMenu.ShowFromBar(anchor, edge)`. Dock отступает от строки через `Shell.MenuBarInset`.
 - Тест полноэкранного режима: окно из фонового PowerShell не становится активным — по нему надо кликнуть, иначе `IsForegroundFullscreen` его не видит.
-- `--settings [страница]` (appearance, dock, menubar, start…), `--cleaner`. Пункты `MacMenu` видны UI Automation (Invoke) — так их и нажимать в тестах.
+- `--settings [страница]` (appearance, dock, menubar, start, optimizer, optimizer-apps…), `--cleaner`. Пункты `MacMenu` видны UI Automation (Invoke) — так их и нажимать в тестах.
 
 ## v0.9.1 (второй чешский отзыв, 2026-12-04)
 - `MacMenu.IsOpenFrom(window)`: строка меню выезжает только ради своих меню (раньше — от любого `MacMenu`, например выпадающего списка в настройках или меню Dock). Меню шлёт владельцу `WM_NCACTIVATE(1)` — его стекло (акрил) не становится «неактивным» тёмным; при уходе фокуса в чужое окно — `WM_NCACTIVATE(0)`. Настройки переприменяют стекло только при смене темы/стекла.
@@ -75,6 +75,16 @@ Dock и строка меню в стиле macOS для Windows. WPF, .NET 8 (`
 
 ## v0.9.2 (2026-12-05)
 - Игры: в полноэкранном режиме Dock и строка меню больше не выезжают от края (в Ready or Not при обзоре мышью курсор упирался в край). Появляются по Win: «Пуск» забирает фокус → `FullscreenActive` = false; перед показом `Launcher.Raising` → `Shell` поднимает Dock/строку (`BringOnTop`) над игрой «поверх всех». Старое поведение — `Dock.EdgeRevealInFullscreen` («В полноэкранных программах выезжать от края экрана», по умолчанию выкл). Сочетание строки меню в игре работает как раньше.
+
+## Windows Optimizer (v0.11.0, 2026-12-14)
+Раздел настроек «Windows Optimizer» и 8 вложенных страниц (`Page.Group` в `SettingsWindow`). Логика — `Core/Optimizer`, интерфейс — `SettingsUi/Optimizer`.
+- Слои: страницы → `OptimizerHub` (снимок, ход, итог) → `OptimizerEngine` → `IOptimizerSystem` (`WindowsSystem` / `MockSystem`). Менять Windows — **только через `OptimizerEngine.ApplyAsync`**: он проверяет по `SafetyPolicy`, пишет прежнее значение в журнал (`%APPDATA%\WinStyler\optimizer-history.json`), выполняет и сверяет результат.
+- Разрешено только то, что есть в списках `AppRules`, `ServiceRules`, `FeatureRules`, `TweakRules`, `JunkCatalog`. Новый пункт — строка в списке с описанием «что перестанет работать».
+- Программа работает без прав администратора (иначе ломается перетаскивание в Dock, а всё из него запускалось бы от администратора). Системные операции выполняет помощник `--optimizer-worker <канал>` (`ElevatedWorker`): один запрос UAC на набор, по каналу идут операции, а не команды, помощник перепроверяет каждую.
+- `WinStyler.exe --optimizer-mock [страница] [light|dark] [en]` — отдельное окно на выдуманной Windows: так и проверять интерфейс. Нажимать «Удалить/Применить» на настоящей системе в тестах нельзя.
+- Проверка движка: `dotnet run --project tools/optimizertest -c Release` (`scan` — прочитать настоящую Windows, ничего не меняя; `live` — настоящие операции, но только над своими тестовыми записями).
+- `JunkCatalog` — общий для этого раздела и окна «Очистка диска» (`Modules/Cleaner`).
+- Не охвачено: автозапуск через «Планировщик заданий».
 
 ## Языки (v0.6.0)
 Весь текст интерфейса пишется по-русски и оборачивается в `L.T("…")` (с подстановками — `L.F("… {0}", x)`), в XAML — `{loc:T '…'}`

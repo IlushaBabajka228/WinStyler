@@ -34,6 +34,8 @@
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
                             <Setter Property="Cursor" Value="Hand"/>
+                            <!-- Вложенные пункты (Windows Optimizer) прячутся вместе со своей строкой -->
+                            <Setter Property="Visibility" Value="{Binding Content.Visibility, RelativeSource={RelativeSource Self}}"/>
                             <Setter Property="Foreground" Value="{DynamicResource Theme.Text}"/>
                             <Setter Property="Template">
                                 <Setter.Value>

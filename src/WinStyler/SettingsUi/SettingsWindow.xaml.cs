@@ -15,13 +15,15 @@ namespace WinStyler.SettingsUi;
 /// <summary>Окно настроек в стиле "Системных настроек" macOS.</summary>
 public partial class SettingsWindow : Window
 {
-    private sealed record Page(string Id, string Glyph, string Color, string Title, Func<FrameworkElement> Build);
+    /// <param name="Group">Id раздела, внутри которого пункт: такие видны, только пока раздел открыт.</param>
+    private sealed record Page(string Id, string Glyph, string Color, string Title, Func<FrameworkElement> Build, string Group = "");
 
     private readonly List<Page> _pages;
     private static AppSettings S => SettingsStore.Current;
     private static void Changed() => SettingsStore.NotifyChanged();
 
-    public SettingsWindow()
+    /// <param name="onlyOptimizer">Тестовый запуск (--optimizer-mock): только раздел оптимизатора.</param>
+    public SettingsWindow(bool onlyOptimizer = false)
     {
         InitializeComponent();
         PlaceContent();
@@ -36,15 +38,34 @@ public partial class SettingsWindow : Window
             new("taskbar", "", "#30B0C7", L.T("Панель задач"), TaskbarPage),
             new("explorer", "", "#FF9F0A", L.T("Проводник"), ExplorerPage),
             new("start", "\uE721", "#BF5AF2", L.T("Пуск и поиск"), StartPage),
+            new("optimizer", "\uE945", "#34C759", "Windows Optimizer", () => new Optimizer.DashboardPage()),
+            new("optimizer-apps", "\uE71D", "#FF9F0A", L.T("Приложения"), () => new Optimizer.AppsPage(), "optimizer"),
+            new("optimizer-features", "\uE74C", "#5E5CE6", L.T("Компоненты"), () => new Optimizer.FeaturesPage(), "optimizer"),
+            new("optimizer-services", "\uE9F5", "#8E8E93", L.T("Службы"), () => new Optimizer.ServicesPage(), "optimizer"),
+            new("optimizer-startup", "\uE7E8", "#34C759", L.T("Автозагрузка"), () => new Optimizer.StartupPage(), "optimizer"),
+            new("optimizer-junk", "\uE74D", "#30B0C7", L.T("Очистка"), () => new Optimizer.JunkPage(), "optimizer"),
+            new("optimizer-light", "\uE945", "#FF9F0A", L.T("Лёгкий режим"), () => new Optimizer.LightPage(), "optimizer"),
+            new("optimizer-advice", "\uEA80", "#BF5AF2", L.T("Рекомендации"), () => new Optimizer.AdvicePage(), "optimizer"),
+            new("optimizer-restore", "\uE81C", "#0A84FF", L.T("История"), () => new Optimizer.RestorePage(), "optimizer"),
             new("language", "\uE774", "#34C759", L.T("Язык"), LanguagePage),
             new("about", "", "#8E8E93", L.T("О программе"), AboutPage),
         };
+        if (onlyOptimizer) _pages.RemoveAll(p => p.Id != "optimizer" && p.Group != "optimizer");
         foreach (var p in _pages) Nav.Items.Add(NavItem(p));
         Nav.SelectedIndex = 0;
 
         SourceInitialized += (_, _) => ApplyFrame();
         SettingsStore.Changed += ApplyFrame;
-        Closed += (_, _) => SettingsStore.Changed -= ApplyFrame;
+        Closed += (_, _) =>
+        {
+            SettingsStore.Changed -= ApplyFrame;
+            Optimizer.OptimizerHub.Reset();
+        };
+        Closing += (_, e) =>
+        {
+            // Посреди изменений Windows окно не закрываем: там видно ход, и там же кнопка «Остановить».
+            if (Optimizer.OptimizerHub.Busy) e.Cancel = true;
+        };
         // В развёрнутом виде WindowChrome вылезает за край экрана — компенсируем.
         StateChanged += (_, _) => Root.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
     }
@@ -86,6 +107,15 @@ public partial class SettingsWindow : Window
             },
         };
         var sp = new StackPanel { Orientation = Orientation.Horizontal, Tag = p.Id };
+        if (p.Group.Length > 0)
+        {
+            icon.Width = icon.Height = 18;
+            icon.CornerRadius = new CornerRadius(5);
+            ((TextBlock)icon.Child).FontSize = 10;
+            sp.Margin = new Thickness(18, 0, 0, 0);
+            sp.Visibility = Visibility.Collapsed;
+        }
+        System.Windows.Automation.AutomationProperties.SetName(sp, p.Title);
         sp.Children.Add(icon);
         // Пункт лежит в Nav.Items напрямую, поэтому его логический родитель — сам ListBox,
         // и цвет по наследству шёл бы от него, а не от строки. Берём цвет строки явно:
@@ -102,13 +132,19 @@ public partial class SettingsWindow : Window
     public void Navigate(string id)
     {
         int i = _pages.FindIndex(p => p.Id == id);
-        if (i >= 0) Nav.SelectedIndex = i;
+        if (i < 0) return;
+        Nav.SelectedIndex = i;
+        Nav.ScrollIntoView(Nav.Items[i]);
     }
 
     private void Nav_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (Nav.SelectedIndex < 0) return;
-        var page = _pages[Nav.SelectedIndex].Build();
+        var selected = _pages[Nav.SelectedIndex];
+        string group = selected.Group.Length > 0 ? selected.Group : selected.Id;
+        for (int i = 0; i < _pages.Count; i++)
+            if (_pages[i].Group.Length > 0) ((FrameworkElement)Nav.Items[i]).Visibility = _pages[i].Group == group ? Visibility.Visible : Visibility.Collapsed;
+        var page = selected.Build();
         page.Opacity = 0;
         page.RenderTransform = new TranslateTransform(0, 8);
         PageHost.Content = page;

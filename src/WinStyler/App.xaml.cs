@@ -21,6 +21,31 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        // Помощник оптимизатора с правами администратора: выполнит присланные операции и закроется. Окон, Dock и настроек не трогает.
+        int wi = Array.IndexOf(e.Args, Core.Optimizer.ElevatedWorker.Argument);
+        if (wi >= 0)
+        {
+            try { if (wi + 1 < e.Args.Length) Core.Optimizer.ElevatedWorker.Host(e.Args[wi + 1]); }
+            catch (Exception ex) when (ex is System.IO.IOException or TimeoutException or UnauthorizedAccessException or System.Text.Json.JsonException) { /* программа увидит обрыв канала и скажет об этом */ }
+            Shutdown();
+            return;
+        }
+        // --optimizer-mock [страница] [light|dark] — оптимизатор на выдуманной Windows: отдельное окно, Dock и настройки не участвуют.
+        int mi = Array.IndexOf(e.Args, "--optimizer-mock");
+        if (mi >= 0)
+        {
+            Core.Localization.L.Init(e.Args.Contains("en") ? "en" : SettingsStore.PeekLanguage());
+            if (e.Args.Contains("light")) SettingsStore.Current.Appearance.Theme = ThemeMode.Light;
+            if (e.Args.Contains("dark")) SettingsStore.Current.Appearance.Theme = ThemeMode.Dark;
+            ThemeManager.Apply();
+            SettingsUi.Optimizer.OptimizerHub.UseMock();
+            ShutdownMode = ShutdownMode.OnLastWindowClose;
+            var test = new SettingsUi.SettingsWindow(onlyOptimizer: true);
+            test.Show();
+            if (e.Args.FirstOrDefault(a => a.StartsWith("optimizer")) is { } page) test.Navigate(page);
+            return;
+        }
+
         // Перезапуск (например, после смены языка): ждём, пока старая копия закроется и вернёт панель задач.
         int ai = Array.IndexOf(e.Args, "--after");
         if (ai >= 0 && ai + 1 < e.Args.Length && int.TryParse(e.Args[ai + 1], out int oldPid))

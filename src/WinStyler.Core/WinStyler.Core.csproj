@@ -14,4 +14,9 @@
     <EmbeddedResource Include="Localization/en.json" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Проверка обмена с помощником администратора без окна UAC -->
+    <InternalsVisibleTo Include="optimizertest" />
+  </ItemGroup>
+
 </Project>

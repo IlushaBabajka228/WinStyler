@@ -51,6 +51,13 @@ WinStyler hides the Windows taskbar and gives you a glassy Dock with springy ani
 - Shows how much space you get back before deleting anything
 - Spotify cache is a separate, unchecked item — it contains your downloaded music
 
+### ⚡ Windows Optimizer
+- Remove apps you don't use: Copilot, Skype, Xbox, Bing apps, trial software — one by one or several at once
+- Turn off optional Windows features, background services and startup apps; each item says what will stop working
+- Light Mode profiles and recommendations for slower PCs — you see the list first, only checked items are applied
+- History with undo, plus Windows restore points. Deleted files and regular programs can't be brought back
+- Windows security, updates, Edge and system components are protected. Admin rights are requested only when a change needs them
+
 ### 🎨 Styles
 For the Dock, the menu bar and Finder separately:
 - Classic, glass, transparent, solid colour, gradient, your own picture or **blurred wallpaper**
