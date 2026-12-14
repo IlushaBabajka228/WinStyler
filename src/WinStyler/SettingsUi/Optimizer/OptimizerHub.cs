@@ -205,7 +205,7 @@ internal static class OptimizerHub
         return e.Kind switch
         {
             OpKind.Service => ServiceRules.Parse(state) is { } s ? ServiceRules.StartName(s.Start) : "",
-            OpKind.Startup => state is "on" or "off" ? state == "on" ? on : off : StartupScanner.IsOn(e.Target, state) ? on : off,
+            OpKind.Startup => state is "on" or "off" ? state == "on" ? on : off : StartupMarks.IsOn(e.Target, state) ? on : off,
             OpKind.Tweak => state == "on" || TweakRules.Find(e.Target) is { } t && state == TweakRules.LightRaw(t) ? L.T("Облегчено") : L.T("Как было раньше"),
             _ => state switch { "installed" => L.T("Установлено"), "absent" => L.T("Нет"), "on" => on, "off" => off, _ => "" },
         };

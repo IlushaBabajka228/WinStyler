@@ -97,6 +97,12 @@ public sealed class OptimizerEngine
                 try { old = await Task.Run(() => _system.ReadState(op)); }
                 catch (Exception ex) { Finish(i, OpResult.Fail(L.F("Не удалось прочитать текущее состояние, поэтому ничего не меняю: {0}", ex.Message))); continue; }
                 if (old != null && Matches(op, old)) { results[i] = new OpResult(true, Note: L.T("Уже так и было")); continue; }
+                // Прежнее значение, которое помощник потом откажется записать, вернуть было бы нельзя — такое не трогаем.
+                if (op.Kind == OpKind.Tweak && old != null && SafetyPolicy.Check(op with { Value = old }, build) != null)
+                {
+                    Finish(i, OpResult.Fail(L.T("Сейчас здесь необычное значение (возможно, его задала организация), вернуть его потом не получится — поэтому не меняю")));
+                    continue;
+                }
                 entries[i] = new JournalEntry { Kind = op.Kind, Target = op.Target, Title = op.Title, Old = old, Status = JournalStatus.Started, IsUndo = isUndo };
             }
 
@@ -174,7 +180,7 @@ public sealed class OptimizerEngine
     {
         OpKind.RemoveApp or OpKind.Deprovision or OpKind.UninstallProgram => state == "absent",
         OpKind.RestoreApp => state == "installed",
-        OpKind.Startup when op.Value is "on" or "off" => StartupScanner.IsOn(op.Target, state) == (op.Value == "on"),
+        OpKind.Startup when op.Value is "on" or "off" => StartupMarks.IsOn(op.Target, state) == (op.Value == "on"),
         OpKind.Tweak when op.Value == "on" => TweakRules.Find(op.Target) is { } t && state == TweakRules.LightRaw(t),
         // Запущена служба или нет, решает и сама Windows (по событиям), поэтому итог судим по типу запуска.
         OpKind.Service => ServiceRules.Parse(state)?.Start == ServiceRules.Parse(op.Value)?.Start,

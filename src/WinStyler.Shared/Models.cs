@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace WinStyler.Core.Optimizer;
 
 /// <summary>Что умеет делать Windows Optimizer. Других операций нет: выполнить произвольную команду нельзя.</summary>
-[JsonConverter(typeof(JsonStringEnumConverter))]
+[JsonConverter(typeof(JsonStringEnumConverter<OpKind>))]
 public enum OpKind
 {
     /// <summary>Удалить Store-приложение у текущего пользователя. Target — PackageFamilyName.</summary>

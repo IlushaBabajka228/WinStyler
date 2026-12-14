@@ -2,7 +2,6 @@ using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Text.Json;
-using System.Windows.Markup;
 
 namespace WinStyler.Core.Localization;
 
@@ -63,24 +62,13 @@ public static class L
         {
             using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("WinStyler.Core.Localization." + name);
             if (stream == null) return null;
-            return JsonSerializer.Deserialize<Dictionary<string, string>>(stream);
+            // Без рефлексии: этот же код работает в помощнике администратора, собранном без .NET.
+            using var doc = JsonDocument.Parse(stream);
+            return doc.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString() ?? p.Name);
         }
         catch
         {
             return null;
         }
     }
-}
-
-/// <summary>Перевод прямо в XAML: Text="{loc:T 'Сохранить'}".</summary>
-[MarkupExtensionReturnType(typeof(string))]
-public sealed class TExtension : MarkupExtension
-{
-    public TExtension() { }
-    public TExtension(string text) => Text = text;
-
-    [ConstructorArgument("text")]
-    public string Text { get; set; } = "";
-
-    public override object ProvideValue(IServiceProvider serviceProvider) => L.T(Text);
 }

@@ -505,15 +505,14 @@ public partial class FinderWindow
     internal static void OpenTerminal(string path)
     {
         if (Places.IsVirtual(path)) return;
-        // "C:\" в кавычках ломает разбор аргументов — превращаем в "C:\."
-        string dir = path.EndsWith('\\') ? path + "." : path;
         try
         {
-            Process.Start(new ProcessStartInfo("wt.exe", $"-d \"{dir}\"") { UseShellExecute = true });
+            // Путь не пишем в команду: «;» в имени папки Терминал понял бы как «и ещё выполнить вот это».
+            Process.Start(new ProcessStartInfo("wt.exe", "-d .") { WorkingDirectory = path, UseShellExecute = true });
         }
         catch
         {
-            try { Process.Start(new ProcessStartInfo("cmd.exe") { WorkingDirectory = path, UseShellExecute = true }); }
+            try { Process.Start(new ProcessStartInfo(SystemExe.Cmd) { WorkingDirectory = path, UseShellExecute = true }); }
             catch { /* ignore */ }
         }
     }

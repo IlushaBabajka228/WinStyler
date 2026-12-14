@@ -94,7 +94,7 @@ public static class FileOperations
     /// <summary>Стандартное окно "Открыть с помощью".</summary>
     public static void OpenWith(string path)
     {
-        try { Process.Start(new ProcessStartInfo("rundll32.exe", $"shell32.dll,OpenAs_RunDLL {path}") { UseShellExecute = false }); }
+        try { Process.Start(new ProcessStartInfo(SystemExe.Rundll32, $"shell32.dll,OpenAs_RunDLL {path}") { UseShellExecute = false }); }
         catch { /* ignore */ }
     }
 

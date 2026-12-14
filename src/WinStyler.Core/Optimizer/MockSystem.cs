@@ -74,7 +74,7 @@ public sealed class MockSystem : IOptimizerSystem
 
         void Start(string id, string name, string publisher, string raw, bool missing = false) => _startup[id] = (new StartupItem
         {
-            Id = id, Name = name, Publisher = publisher, Source = "mock", Command = $@"C:\mock\{name}.exe", FilePath = $@"C:\mock\{name}.exe", NeedsAdmin = StartupScanner.NeedsAdmin(id), Locked = StartupScanner.LockReason(id), FileMissing = missing,
+            Id = id, Name = name, Publisher = publisher, Source = "mock", Command = $@"C:\mock\{name}.exe", FilePath = $@"C:\mock\{name}.exe", NeedsAdmin = StartupMarks.NeedsAdmin(id), Locked = StartupMarks.LockReason(id), FileMissing = missing,
         }, raw);
         Start("HKCU|Steam", "Steam", "Valve", "raw:absent");
         Start("HKCU|Discord", "Discord", "Discord Inc.", "raw:020000000000000000000000");
@@ -95,7 +95,7 @@ public sealed class MockSystem : IOptimizerSystem
     public IReadOnlyList<AppItem> ReadApps(CancellationToken ct) { Wait(); return _apps.Values.Where(a => !_removed.Contains(a.Id)).Select(a => a with { Provisioned = _provisioned.Contains(a.Id) }).ToList(); }
     public IReadOnlyList<FeatureItem> ReadFeatures() => WindowsSystem.DescribeFeatures(_features);
     public IReadOnlyList<ServiceItem> ReadServices() => ServiceRules.All.Select(r => new ServiceItem(r.Id, r.Id, "", r.Effect, r.Risk, _services[r.Id].Start, _services[r.Id].Running)).ToList();
-    public IReadOnlyList<StartupItem> ReadStartup() => _startup.Values.Select(x => x.Item with { Enabled = StartupScanner.IsOn(x.Item.Id, x.Raw) }).ToList();
+    public IReadOnlyList<StartupItem> ReadStartup() => _startup.Values.Select(x => x.Item with { Enabled = StartupMarks.IsOn(x.Item.Id, x.Raw) }).ToList();
     public IReadOnlyList<TweakItem> ReadTweaks() => TweakRules.All.Where(r => r.Fits(Info.Build)).Select(r => new TweakItem(r.Id, r.Name, r.Description, r.Effect, r.Risk, _tweaks[r.Id] == TweakRules.LightRaw(r), r.NeedsAdmin)).ToList();
     public JunkSize MeasureJunk(string id, CancellationToken ct) => new(id, id == "system-temp" ? null : _junk[id]);
 
@@ -129,7 +129,7 @@ public sealed class MockSystem : IOptimizerSystem
             for (int i = 0; i < ops.Count; i++) done(i, new OpResult(false, "UAC", Cancelled: true));
             return;
         }
-        ElevatedWorker.RunAll(ops, op => { Wait(); return Execute(op); }, Info.Build, started, done, ct);
+        AdminSession.RunAll(ops, op => { Wait(); return Execute(op); }, Info.Build, _ => true, started, done, ct);
     });
 
     private OpResult Execute(OptimizerOp op)

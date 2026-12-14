@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Помощник администратора — отдельный маленький файл без .NET внутри (NativeAOT). Обычный .NET при запуске слушается переменных
+    среды (профилировщик, startup hooks), а их задаёт обычный пользователь: так чужой код попал бы в процесс с правами администратора.
+    Собрать: dotnet publish src\WinStyler.Admin -c Release (нужны Visual Studio Build Tools с C++).
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>WinStyler.Admin</AssemblyName>
+    <RootNamespace>WinStyler.Admin</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\WinStyler\WinStyler.ico</ApplicationIcon>
+    <!-- Версию при выпуске подставляет installer\build.ps1 из WinStyler.csproj -->
+    <Product>WinStyler</Product>
+    <AssemblyTitle>WinStyler</AssemblyTitle>
+    <PublishAot>true</PublishAot>
+    <ControlFlowGuard>Guard</ControlFlowGuard>
+    <!-- InvariantGlobalization не включать: L.Init выбирает язык (ru-RU), без него помощник падает -->
+    <!-- Без диагностики: она тоже включается переменными среды и умеет писать файлы -->
+    <EventSourceSupport>false</EventSourceSupport>
+    <StackTraceSupport>false</StackTraceSupport>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WinStyler.Shared\WinStyler.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

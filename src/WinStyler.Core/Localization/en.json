@@ -953,7 +953,6 @@
   "Windows не ответила за отведённое время": "Windows did not respond in time",
   "Windows не применила изменение. Возможно, его вернула сама система или политика организации": "Windows did not apply the change. The system itself or an organization policy may have reverted it",
   "Windows не создала точку восстановления (код {0})": "Windows did not create a restore point (code {0})",
-  "Windows не создала точку восстановления: {0}": "Windows did not create a restore point: {0}",
   "Windows нужен запас места для обновлений и файла подкачки. Загляните в «Очистку»": "Windows needs spare room for updates and the page file. Take a look at Cleanup",
   "Windows перестанет показывать советы": "Windows will stop showing tips",
   "Windows помнит только запуски из «Пуска» и Проводника — проверьте сами, прежде чем удалять": "Windows only remembers launches from Start and File Explorer, so check for yourself before removing anything",
@@ -1149,7 +1148,7 @@
   "Ничего лишнего не нашлось или вы скрыли все рекомендации": "Nothing extra was found, or you have hidden all recommendations",
   "Ничего не нашлось": "Nothing found",
   "Ничем: этих файлов на диске нет": "Nothing: these files are not on the disk",
-  "Новая точка не понадобилась: Windows уже создавала точку за последние сутки": "No new point was needed: Windows already created one in the last 24 hours",
+  "Если за последние сутки точка уже была, Windows оставляет её и новую не создаёт": "If a restore point was already made in the last 24 hours, Windows keeps it and doesn't create a new one",
   "Новости спорта": "Sports news",
   "Новый Outlook — почта и календарь": "The new Outlook: mail and calendar",
   "Ножницы — снимки экрана по Win+Shift+S": "Snipping Tool: screenshots with Win+Shift+S",
@@ -1455,5 +1454,12 @@
   "ядер": "cores",
   "ядра": "cores",
   "ядро": "core",
-  "Оперативная память": "Memory"
+  "Оперативная память": "Memory",
+  "Этой программы в автозагрузке больше нет": "This program is no longer in startup",
+  "Помощник администратора отклонил просьбу: {0}": "The administrator helper refused the request: {0}",
+  "Сейчас здесь необычное значение (возможно, его задала организация), вернуть его потом не получится — поэтому не меняю": "This setting has an unusual value right now (your organization may have set it) and it couldn't be restored later, so it was left unchanged",
+  "Системные изменения работают, только когда WinStyler установлен в Program Files: там файлы программы нельзя подменить. Поставьте WinStyler установщиком": "System changes only work when WinStyler is installed in Program Files, where its files can't be tampered with. Install WinStyler with its installer",
+  "Файл помощника WinStyler повреждён или подменён. Переустановите программу": "The WinStyler helper file is damaged or has been replaced. Reinstall WinStyler",
+  "Эти изменения ослабляют защиту компьютера:": "These changes weaken your computer's security:",
+  "Выполнить их? Если вы этого не просили, нажмите «Нет».": "Apply them? If you didn't ask for this, choose No."
 }

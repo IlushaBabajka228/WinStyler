@@ -256,9 +256,9 @@ public partial class FinderWindow
     {
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/k chkdsk {letter}: /scan")
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Core.Platform.SystemExe.Cmd, $"/k chkdsk {letter}: /scan")
             {
-                UseShellExecute = true, Verb = "runas",
+                UseShellExecute = true, Verb = "runas", WorkingDirectory = Environment.SystemDirectory,
             });
         }
         catch { /* отменили запрос UAC */ }

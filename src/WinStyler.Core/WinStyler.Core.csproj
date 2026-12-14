@@ -11,12 +11,14 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Localization/en.json" />
+    <!-- en.json встроен в WinStyler.Shared: перевод нужен и помощнику администратора -->
+    <ProjectReference Include="..\WinStyler.Shared\WinStyler.Shared.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- Проверка обмена с помощником администратора без окна UAC -->
     <InternalsVisibleTo Include="optimizertest" />
+    <InternalsVisibleTo Include="securitytest" />
   </ItemGroup>
 
 </Project>

@@ -215,6 +215,18 @@ public static class Converter
         return app;
     }
 
+    /// <summary>
+    /// Открыть документ с выключенными макросами. Когда Office запускает другая программа, он по умолчанию их разрешает
+    /// (msoAutomationSecurityLow) и выполнил бы код из чужого файла без вопросов. Не удалось выключить — не открываем.
+    /// </summary>
+    private static dynamic WithoutMacros(dynamic app, Func<dynamic> open)
+    {
+        int before = (int)app.AutomationSecurity;
+        app.AutomationSecurity = 3; // msoAutomationSecurityForceDisable
+        try { return open(); }
+        finally { app.AutomationSecurity = before; } // PowerPoint мог быть уже открыт у пользователя
+    }
+
     private static Task<string> Word(string src, string ext, int fmt = 0, bool pdfPrint = true, bool utf8 = false) => Sta(() =>
     {
         string dest = Dest(src, ext);
@@ -241,9 +253,9 @@ public static class Converter
                     if (old == null) k.DeleteValue("DisableConvertPdfWarning", false);
                     else k.SetValue("DisableConvertPdfWarning", old, Microsoft.Win32.RegistryValueKind.DWord);
                 };
-                doc = app.Documents.Open(src, false, true, false);
+                doc = WithoutMacros(app, (Func<dynamic>)(() => app.Documents.Open(src, false, true, false)));
             }
-            else doc = app.Documents.Open(src, false, true, false);
+            else doc = WithoutMacros(app, (Func<dynamic>)(() => app.Documents.Open(src, false, true, false)));
             try
             {
                 if (ext == ".pdf")
@@ -283,7 +295,7 @@ public static class Converter
         {
             app.Visible = false;
             app.DisplayAlerts = false;
-            dynamic wb = app.Workbooks.Open(src, 0, true);
+            dynamic wb = WithoutMacros(app, (Func<dynamic>)(() => app.Workbooks.Open(src, 0, true)));
             try
             {
                 if (ext == ".pdf") wb.ExportAsFixedFormat(0, dest, pdfQuality);
@@ -313,7 +325,7 @@ public static class Converter
         try
         {
             // Open(FileName, ReadOnly, Untitled, WithWindow) — без окна.
-            dynamic pres = app.Presentations.Open(src, -1, 0, 0);
+            dynamic pres = WithoutMacros(app, (Func<dynamic>)(() => app.Presentations.Open(src, -1, 0, 0)));
             try
             {
                 if (ext == ".pdf")

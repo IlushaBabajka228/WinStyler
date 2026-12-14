@@ -84,7 +84,7 @@ public static class PowerActions
     {
         try
         {
-            Process.Start(new ProcessStartInfo("shutdown.exe", args) { CreateNoWindow = true, UseShellExecute = false });
+            Process.Start(new ProcessStartInfo(SystemExe.Shutdown, args) { CreateNoWindow = true, UseShellExecute = false });
         }
         catch
         {

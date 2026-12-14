@@ -166,7 +166,7 @@ public static class AppCatalog
             Process.Start(new ProcessStartInfo(app.Id) { UseShellExecute = true, WorkingDirectory = dir ?? "" });
             return;
         }
-        Process.Start(new ProcessStartInfo("explorer.exe", "\"" + app.ShellPath + "\"") { UseShellExecute = false });
+        Process.Start(new ProcessStartInfo(SystemExe.Explorer, "\"" + app.ShellPath + "\"") { UseShellExecute = false });
     }
 
     /// <summary>Файл программы на диске (для обычных программ), иначе null.</summary>

@@ -31,12 +31,12 @@ OptimizerOp Service(string id, string v) => new(OpKind.Service, id, id, v);
 // Второй процесс для проверки канала: помощник с выдуманной Windows вместо настоящей.
 if (args is ["worker", var pipeName])
 {
-    ElevatedWorker.Serve(pipeName, (op, sid, ct) =>
+    AdminHost.Serve(pipeName, new AdminHost.Setup(Environment.ProcessPath!, 26100, (op, sid, ct) =>
     {
         if (op.Target == "MapsBroker") Environment.Exit(3); // «помощник упал»
         Thread.Sleep(250);
-        return op.Target == "Fax" ? OpResult.Fail("ошибка «кавычки» \n и строки") : new OpResult(true, Note: sid ?? "", Freed: 42);
-    }, 26100);
+        return op.Target == "Fax" ? OpResult.Fail("ошибка «кавычки» \n и строки") : new OpResult(true, Note: sid, Freed: 42);
+    }, _ => true, (_, _) => { }));
     return 0;
 }
 if (args.Contains("scan")) { ScanReal(); return 0; }
@@ -182,7 +182,7 @@ Console.WriteLine("Помощник администратора (настоящ
 async Task<(OpResult?[] Results, List<int> Started)> Elevated(CancellationToken ct, Action<int>? onStart, params OptimizerOp[] ops)
 {
     var results = new OpResult?[ops.Length]; var started = new List<int>();
-    var run = ElevatedWorker.RunAsync(ops, i => { started.Add(i); onStart?.Invoke(i); }, (i, r) => results[i] = r, ct, name => Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { "worker", name }, CreateNoWindow = true }));
+    var run = AdminClient.RunAsync(ops, i => { started.Add(i); onStart?.Invoke(i); }, (i, r) => results[i] = r, ct, name => Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { "worker", name }, CreateNoWindow = true }));
     await run.WaitAsync(TimeSpan.FromSeconds(30));
     return (results, started);
 }
@@ -220,6 +220,14 @@ await Test("служба, компонент, автозагрузка, наст
     foreach (var x in e.Journal.Entries.Where(x => !x.IsUndo).ToList()) Check((await e.UndoAsync(x, null, default)).Ok, "вернуть " + x.Target);
     for (int i = 0; i < ops.Length; i++) Equal(before[i], s.ReadState(ops[i]), ops[i].Target);
     Check(e.Journal.Entries.All(x => !e.Journal.CanUndo(x)), "второй раз возвращать нечего");
+});
+await Test("необычное прежнее значение, которое потом не вернуть, не трогаем", async () =>
+{
+    var (s, e) = New();
+    OptimizerOp edge = new(OpKind.Tweak, "edge-background", "", "raw:1,2");
+    Check(SafetyPolicy.Check(edge, 26100) != null && SafetyPolicy.Check(edge with { Value = "raw:1,-" }, 26100) == null, "с правами администратора — только 0, 1 или «не было»");
+    Check(SafetyPolicy.Check(new(OpKind.Tweak, "game-dvr", "", "raw:5,1"), 26100) == null, "свои настройки пользователя возвращаются любыми");
+    Check((await Run(e, false, edge with { Value = "on" }))[0].Ok && s.Executed.Count == 1, "обычное значение меняется");
 });
 await Test("вернуть можно только последнее изменение цели, потом — предыдущее", async () =>
 {

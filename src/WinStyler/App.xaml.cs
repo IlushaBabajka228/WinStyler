@@ -1,3 +1,5 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Windows;
 using System.Windows.Threading;
 using WinStyler.Core.Platform;
@@ -10,9 +12,11 @@ public partial class App : Application
 {
     private const string MutexName = "WinStyler.SingleInstance";
     private const string OpenSettingsEvent = "WinStyler.OpenSettings";
+    private const string ExitEvent = "WinStyler.Exit";
 
     private Mutex? _mutex;
     private EventWaitHandle? _openSettings;
+    private EventWaitHandle? _exit;
 
     /// <summary>Это основная копия WinStyler (а не повторный запуск, который лишь передаёт просьбу).</summary>
     private bool _primary;
@@ -21,15 +25,6 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
-        // Помощник оптимизатора с правами администратора: выполнит присланные операции и закроется. Окон, Dock и настроек не трогает.
-        int wi = Array.IndexOf(e.Args, Core.Optimizer.ElevatedWorker.Argument);
-        if (wi >= 0)
-        {
-            try { if (wi + 1 < e.Args.Length) Core.Optimizer.ElevatedWorker.Host(e.Args[wi + 1]); }
-            catch (Exception ex) when (ex is System.IO.IOException or TimeoutException or UnauthorizedAccessException or System.Text.Json.JsonException) { /* программа увидит обрыв канала и скажет об этом */ }
-            Shutdown();
-            return;
-        }
         // --optimizer-mock [страница] [light|dark] — оптимизатор на выдуманной Windows: отдельное окно, Dock и настройки не участвуют.
         int mi = Array.IndexOf(e.Args, "--optimizer-mock");
         if (mi >= 0)
@@ -43,6 +38,15 @@ public partial class App : Application
             var test = new SettingsUi.SettingsWindow(onlyOptimizer: true);
             test.Show();
             if (e.Args.FirstOrDefault(a => a.StartsWith("optimizer")) is { } page) test.Navigate(page);
+            return;
+        }
+
+        // --migrate [--autostart] — запускает установщик от имени пользователя: убрать старую копию, включить автозапуск и закрыться.
+        if (e.Args.Contains("--migrate"))
+        {
+            Core.Platform.OldInstall.Migrate();
+            if (e.Args.Contains("--autostart")) Core.Platform.AutoStart.Set(true);
+            Shutdown();
             return;
         }
 
@@ -69,7 +73,16 @@ public partial class App : Application
         int fi = Array.IndexOf(e.Args, "--finder");
         string? finderRequest = fi < 0 ? null : fi + 1 < e.Args.Length ? e.Args[fi + 1] : "";
 
-        _mutex = new Mutex(true, MutexName, out bool first);
+        // Старая копия осталась (установку прервали) — убираем её до запуска, чтобы две не спорили за панель задач и помощника.
+        if (!wantExit && Core.Platform.OldInstall.Exists()) Core.Platform.OldInstall.Migrate();
+
+        // Установщик может работать под другой учётной записью (администратора) — ему разрешаем только видеть «замок» и просить закрыться.
+        var user = WindowsIdentity.GetCurrent().User!;
+        var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+        var lockAccess = new MutexSecurity();
+        lockAccess.AddAccessRule(new MutexAccessRule(user, MutexRights.FullControl, AccessControlType.Allow));
+        lockAccess.AddAccessRule(new MutexAccessRule(admins, MutexRights.Synchronize, AccessControlType.Allow));
+        _mutex = MutexAcl.Create(true, MutexName, out bool first, lockAccess);
         if (!first)
         {
             // Уже запущено — передаём просьбу работающей копии: открыть Проводник или настройки.
@@ -100,6 +113,13 @@ public partial class App : Application
                 Dispatcher.BeginInvoke(HandleRequest);
         }) { IsBackground = true, Name = "OpenSettingsListener" };
         waiter.Start();
+
+        // Отдельное событие «закройся» для установщика: он работает с правами администратора и не должен писать файлы в папку пользователя.
+        var exitAccess = new EventWaitHandleSecurity();
+        exitAccess.AddAccessRule(new EventWaitHandleAccessRule(user, EventWaitHandleRights.FullControl, AccessControlType.Allow));
+        exitAccess.AddAccessRule(new EventWaitHandleAccessRule(admins, EventWaitHandleRights.Modify | EventWaitHandleRights.Synchronize, AccessControlType.Allow));
+        _exit = EventWaitHandleAcl.Create(false, EventResetMode.AutoReset, ExitEvent, out _, exitAccess);
+        new Thread(() => { _exit.WaitOne(); Dispatcher.BeginInvoke(Shell.Exit); }) { IsBackground = true, Name = "ExitListener" }.Start();
 
         DispatcherUnhandledException += OnCrash;
         AppDomain.CurrentDomain.UnhandledException += (_, _) => Shell.EmergencyCleanup();

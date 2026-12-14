@@ -114,6 +114,8 @@ public static class TweakRules
         {
             if (parts[i] == "-" && i < rule.Values.Length) continue;
             if (!int.TryParse(parts[i], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int n)) return null;
+            // С правами администратора пишем только «выключено / включено», а не любое присланное число.
+            if (i < rule.Values.Length && rule.Values[i].Root != Root.User && n is not (0 or 1)) return null;
             result[i] = n;
         }
         return result;
@@ -138,14 +140,14 @@ public static class TweakRules
             }
         }
         if (rule.Param != Spi.None) WriteSpi(rule.Param, values[^1] == 1);
-        if (rule.Values.Length > 0) SystemApi.Broadcast(rule.Id == "transparency" ? "ImmersiveColorSet" : "Policy");
+        if (rule.Values.Length > 0) SystemParams.Broadcast(rule.Id == "transparency" ? "ImmersiveColorSet" : "Policy");
     }
 
-    private static bool ReadSpi(Spi p) => p == Spi.WindowAnimations ? SystemApi.WindowAnimations : SystemApi.ControlAnimations;
+    private static bool ReadSpi(Spi p) => p == Spi.WindowAnimations ? SystemParams.WindowAnimations : SystemParams.ControlAnimations;
 
     private static void WriteSpi(Spi p, bool on)
     {
-        if (p == Spi.WindowAnimations) SystemApi.WindowAnimations = on;
-        else SystemApi.ControlAnimations = on;
+        if (p == Spi.WindowAnimations) SystemParams.WindowAnimations = on;
+        else SystemParams.ControlAnimations = on;
     }
 }

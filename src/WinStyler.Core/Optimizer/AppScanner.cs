@@ -17,7 +17,6 @@ public static class AppScanner
 {
     private const string Uninstall = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
     private const string Uninstall32 = @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall";
-    private const string ProvisionedKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\Applications";
 
     // ---------- Store ----------
 
@@ -54,7 +53,7 @@ public static class AppScanner
 
     public static List<AppItem> ReadStore(CancellationToken ct)
     {
-        var provisioned = Provisioned().Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var provisioned = ComponentStore.Provisioned().Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var used = UsageLog.Read();
         var result = new Dictionary<string, AppItem>(StringComparer.OrdinalIgnoreCase);
         foreach (var p in UserPackages())
@@ -89,21 +88,6 @@ public static class AppScanner
     private static DateTime? InstalledDate(Package p)
     {
         try { return p.InstalledDate.LocalDateTime; } catch { return null; }
-    }
-
-    /// <summary>Заготовки для новых пользователей: PackageFamilyName → полное имя пакета.</summary>
-    public static Dictionary<string, string> Provisioned()
-    {
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        using var hive = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
-        using var key = hive.OpenSubKey(ProvisionedKey);
-        foreach (var full in key?.GetSubKeyNames() ?? Array.Empty<string>())
-        {
-            // Имя_версия_архитектура_ресурс_издатель
-            var p = full.Split('_');
-            if (p.Length == 5) result[p[0] + "_" + p[4]] = full;
-        }
-        return result;
     }
 
     public static bool IsInstalled(string family) => new PackageManager().FindPackagesForUser("", family).Any();
@@ -152,24 +136,6 @@ public static class AppScanner
         0x80070032 => L.T("Это часть Windows — удалить нельзя"),
         _ => $"{(text.Trim().Length > 0 ? text.Trim() : ex.Message.Trim())} (0x{ex.HResult:X8})",
     };
-
-    /// <summary>Убрать заготовку для новых пользователей. Нужны права администратора.</summary>
-    public static OpResult Deprovision(string family)
-    {
-        if (!Provisioned().TryGetValue(family, out var full)) return new OpResult(true, Note: L.T("Заготовки для новых пользователей уже нет"));
-        return Dism(new[] { "/Online", "/Remove-ProvisionedAppxPackage", "/PackageName:" + full }, TimeSpan.FromMinutes(5));
-    }
-
-    /// <summary>DISM с разбором результата. 3010 — всё сделано, нужна перезагрузка.</summary>
-    public static OpResult Dism(string[] args, TimeSpan timeout)
-    {
-        var r = CommandRunner.RunSystem("dism.exe", args, timeout);
-        if (r.TimedOut) return OpResult.Fail(L.T("Windows не ответила за отведённое время"));
-        if (r.Code is 0 or 3010) return new OpResult(true, NeedsRestart: r.Code == 3010);
-        // Полезное — последние строки перед путём к журналу DISM.
-        var lines = r.Text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !l.Contains("dism.log", StringComparison.OrdinalIgnoreCase) && !l.StartsWith('[')).ToList();
-        return OpResult.Fail(L.F("DISM, код {0}: {1}", r.Code, string.Join(" ", lines.Skip(Math.Max(3, lines.Count - 2)))));
-    }
 
     // ---------- Обычные программы ----------
 
@@ -269,6 +235,10 @@ public static class AppScanner
             file = Path.Combine(Environment.SystemDirectory, "msiexec.exe");
             args = "/X" + code.ToString("B").ToUpperInvariant();
         }
+
+        else if (!Path.IsPathFullyQualified(file)) file = Path.Combine(Environment.SystemDirectory, file); // «rundll32.exe …»
+        // Путь с пробелами без кавычек нельзя угадывать: вместо «C:\Program Files\x» запустился бы «C:\Program.exe».
+        if (!File.Exists(file)) return OpResult.Fail(L.T("Не удалось разобрать команду удаления"));
 
         int pid;
         try

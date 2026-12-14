@@ -66,7 +66,7 @@ public static class ActionRunner
             }
             catch
             {
-                Process.Start(new ProcessStartInfo("cmd.exe", $"/c {t} {a.Arguments}") { UseShellExecute = false, CreateNoWindow = true });
+                Process.Start(new ProcessStartInfo(SystemExe.Cmd, $"/c {t} {a.Arguments}") { UseShellExecute = false, CreateNoWindow = true });
             }
         }
         catch (Exception ex)
