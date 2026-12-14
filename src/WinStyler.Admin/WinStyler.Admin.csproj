@@ -22,7 +22,9 @@
     <AssemblyTitle>WinStyler</AssemblyTitle>
     <PublishAot>true</PublishAot>
     <ControlFlowGuard>Guard</ControlFlowGuard>
-    <!-- InvariantGlobalization не включать: L.Init выбирает язык (ru-RU), без него помощник падает -->
+    <!-- Без ICU: путь к её библиотеке можно задать переменной среды, то есть подсунуть чужую. Вторая строка обязательна: без неё L.Init(ru-RU) падает -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
     <!-- Без диагностики: она тоже включается переменными среды и умеет писать файлы -->
     <EventSourceSupport>false</EventSourceSupport>
     <StackTraceSupport>false</StackTraceSupport>

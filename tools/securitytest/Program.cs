@@ -260,8 +260,11 @@ await Test("самодельная подпись с именем «Microsoft Co
     string pfx = Path.Combine(root, "fake.pfx"), fake = Path.Combine(root, "fake.exe");
     File.WriteAllBytes(pfx, cert.Export(X509ContentType.Pfx, "test"));
     File.Copy(self, fake);
-    using var ps = Process.Start(new ProcessStartInfo("powershell.exe", $"-NoProfile -Command \"$c = New-Object Security.Cryptography.X509Certificates.X509Certificate2('{pfx}','test'); (Set-AuthenticodeSignature -FilePath '{fake}' -Certificate $c -HashAlgorithm SHA256).SignerCertificate.Subject\"")
-        { RedirectStandardOutput = true, CreateNoWindow = true })!;
+    var sign = new ProcessStartInfo("powershell.exe", $"-NoProfile -Command \"$c = New-Object Security.Cryptography.X509Certificates.X509Certificate2('{pfx}','test'); (Set-AuthenticodeSignature -FilePath '{fake}' -Certificate $c -HashAlgorithm SHA256).SignerCertificate.Subject\"")
+        { RedirectStandardOutput = true, CreateNoWindow = true };
+    // Запущенный из PowerShell 7 (так на GitHub), Windows PowerShell получает его пути к модулям и не находит свои команды.
+    sign.Environment.Remove("PSModulePath");
+    using var ps = Process.Start(sign)!;
     string subject = ps.StandardOutput.ReadToEnd(); ps.WaitForExit();
     Check(subject.Contains("Microsoft"), "файл подписан: " + subject);
     Check(Authenticode.Read(fake).State == Authenticode.State.Bad && !Authenticode.SameRelease(signed, fake) && !Authenticode.SameRelease(self, fake), Authenticode.Read(fake).ToString());
@@ -320,7 +323,7 @@ if (args is [var helper] && File.Exists(helper))
         Check(await Helper("x", p =>
         {
             p.Environment["DOTNET_STARTUP_HOOKS"] = self; p.Environment["CORECLR_ENABLE_PROFILING"] = "1"; p.Environment["CORECLR_PROFILER"] = "{00000000-0000-0000-0000-000000000001}";
-            p.Environment["CORECLR_PROFILER_PATH"] = self; p.Environment["DOTNET_GCName"] = "evil.dll"; p.Environment["DOTNET_EnableEventPipe"] = "1"; p.Environment["DOTNET_EventPipeOutputPath"] = mark;
+            p.Environment["CORECLR_PROFILER_PATH"] = self; p.Environment["DOTNET_GCName"] = "evil.dll"; p.Environment["DOTNET_SYSTEM_GLOBALIZATION_APPLOCALICU"] = "evil"; p.Environment["DOTNET_EnableEventPipe"] = "1"; p.Environment["DOTNET_EventPipeOutputPath"] = mark;
         }) == 2 && !File.Exists(mark), "код или файл трассировки");
     });
     await Test("в файле нет управляемого .NET, включены ASLR, DEP и CFG", () =>
