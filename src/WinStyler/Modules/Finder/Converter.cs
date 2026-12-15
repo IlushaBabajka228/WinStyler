@@ -119,7 +119,9 @@ public static class Converter
             try { tcs.SetResult(work()); }
             catch (Exception ex)
             {
-                tcs.SetException(_watch?.Fired == true
+                tcs.SetException(_watch?.Asked == true
+                    ? new InvalidOperationException(L.T("Office задал вопрос об этом файле. Отвечать за вас небезопасно — конвертация остановлена. Откройте файл в Office сами."))
+                    : _watch?.Fired == true
                     ? new TimeoutException(L.T("Office не ответил за 3 минуты — конвертация остановлена."))
                     : ex.InnerException is COMException c ? c : ex);
             }
@@ -127,6 +129,10 @@ public static class Converter
             {
                 _watch?.Dispose();
                 _watch = null;
+                // Промежуточные COM-объекты (app.Presentations и т. п.) держат Office открытым, пока их не соберёт GC:
+                // PowerPoint после конвертации висел в фоне. Собираем сразу.
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
             }
         });
         t.SetApartmentState(ApartmentState.STA);
@@ -137,9 +143,10 @@ public static class Converter
 
     /// <summary>
     /// Сторож для запущенного нами (невидимого) Office:
-    /// — если Office показал вопрос («Преобразовать PDF?», «В прошлый раз была ошибка, открыть?»),
-    ///   отвечать на него некому — жмём первую кнопку («ОК» / «Да»);
-    /// — если Office всё равно завис, через 3 минуты закрываем именно его процесс.
+    /// — если Office показал вопрос, отвечать на него некому. Раньше сторож жал первую кнопку, но в чужом файле
+    ///   это может быть «Включить содержимое» или «Запустить программу» (DDE). Теперь любой вопрос — отказ:
+    ///   закрываем Office и сообщаем об этом (вопрос о PDF в Word выключен заранее, его здесь не бывает);
+    /// — если Office завис без вопросов, через 3 минуты закрываем именно его процесс.
     /// Открытые пользователем окна Office не трогаем.
     /// </summary>
     private sealed class Watchdog : IDisposable
@@ -147,6 +154,7 @@ public static class Converter
         private readonly Timer _kill, _dialogs;
         private readonly uint _pid;
         public bool Fired { get; private set; }
+        public bool Asked { get; private set; }
 
         public Watchdog(int pid)
         {
@@ -154,12 +162,17 @@ public static class Converter
             _kill = new Timer(_ =>
             {
                 Fired = true;
-                try { System.Diagnostics.Process.GetProcessById(pid).Kill(); } catch { /* уже закрыт */ }
+                Kill();
             }, null, TimeSpan.FromMinutes(3), Timeout.InfiniteTimeSpan);
-            _dialogs = new Timer(_ => AnswerDialogs(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+            _dialogs = new Timer(_ => { if (HasDialog()) { Asked = true; Kill(); } }, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
         }
 
-        private void AnswerDialogs()
+        private void Kill()
+        {
+            try { System.Diagnostics.Process.GetProcessById((int)_pid).Kill(); } catch { /* уже закрыт */ }
+        }
+
+        private bool HasDialog()
         {
             var found = new List<IntPtr>();
             EnumWindows((h, _) =>
@@ -169,24 +182,14 @@ public static class Converter
                 {
                     var sb = new StringBuilder(64);
                     GetClassName(h, sb, sb.Capacity);
-                    if (sb.ToString() is "NUIDialog" or "#32770") found.Add(h);
+                    // Окна вопросов Office: новые (NUIDialog), стандартные (#32770) и старые (bosa_sdm_msword / bosa_sdm_XL9 — например, пароль).
+                    string cls = sb.ToString();
+                    if (cls is "NUIDialog" or "#32770" || cls.StartsWith("bosa_sdm_", StringComparison.Ordinal)) found.Add(h);
                 }
                 return true;
             }, IntPtr.Zero);
 
-            foreach (var h in found)
-            {
-                try
-                {
-                    var el = System.Windows.Automation.AutomationElement.FromHandle(h);
-                    var btn = el.FindFirst(System.Windows.Automation.TreeScope.Descendants,
-                        new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.ControlTypeProperty,
-                            System.Windows.Automation.ControlType.Button));
-                    if (btn?.GetCurrentPattern(System.Windows.Automation.InvokePattern.Pattern) is System.Windows.Automation.InvokePattern ip)
-                        ip.Invoke();
-                }
-                catch { /* окно уже закрылось */ }
-            }
+            return found.Count > 0;
         }
 
         public void Dispose()
@@ -295,9 +298,17 @@ public static class Converter
         {
             app.Visible = false;
             app.DisplayAlerts = false;
-            dynamic wb = WithoutMacros(app, (Func<dynamic>)(() => app.Workbooks.Open(src, 0, true)));
+            // События книги (Workbook_Open и т. п.) тоже выключаем; настройку возвращаем — Excel мог быть открыт у пользователя.
+            bool events = (bool)app.EnableEvents;
+            app.EnableEvents = false;
+            dynamic wb;
+            try { wb = WithoutMacros(app, (Func<dynamic>)(() => app.Workbooks.Open(src, 0, true))); }
+            finally { app.EnableEvents = events; }
             try
             {
+                // Старые макросы Excel 4.0 (листы XLM) не подчиняются выключателю макросов во всех версиях Office. Такие книги не трогаем.
+                if ((int)wb.Excel4MacroSheets.Count > 0 || (int)wb.Excel4IntlMacroSheets.Count > 0)
+                    throw new InvalidOperationException(L.T("В книге есть макросы Excel 4.0 — такой файл WinStyler не преобразует."));
                 if (ext == ".pdf") wb.ExportAsFixedFormat(0, dest, pdfQuality);
                 else wb.SaveAs(dest, fmt);
             }

@@ -1461,5 +1461,7 @@
   "Системные изменения работают, только когда WinStyler установлен в Program Files: там файлы программы нельзя подменить. Поставьте WinStyler установщиком": "System changes only work when WinStyler is installed in Program Files, where its files can't be tampered with. Install WinStyler with its installer",
   "Файл помощника WinStyler повреждён или подменён. Переустановите программу": "The WinStyler helper file is damaged or has been replaced. Reinstall WinStyler",
   "Эти изменения ослабляют защиту компьютера:": "These changes weaken your computer's security:",
-  "Выполнить их? Если вы этого не просили, нажмите «Нет».": "Apply them? If you didn't ask for this, choose No."
+  "Выполнить их? Если вы этого не просили, нажмите «Нет».": "Apply them? If you didn't ask for this, choose No.",
+  "Office задал вопрос об этом файле. Отвечать за вас небезопасно — конвертация остановлена. Откройте файл в Office сами.": "Office asked a question about this file. Answering it for you isn't safe, so the conversion was stopped. Open the file in Office yourself.",
+  "В книге есть макросы Excel 4.0 — такой файл WinStyler не преобразует.": "This workbook contains Excel 4.0 macros, so WinStyler won't convert it."
 }
